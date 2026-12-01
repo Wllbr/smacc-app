@@ -178,6 +178,28 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
     lines take SMACC's usual unit: the review warns when the quotation's UnitName differs. Real quotation header
     field names (WarehouseCode/SalesmanCode/CustomerCode) not seen on live data; name matching is the fallback.
   - Tested on the mock only (seller and owner, limit, refusal, review block, unit warning, profit, replace question).
+- Build 14 (2026-12-01, owner: "i want to quickly link product image to product cards … both pcfolder and when we
+  get a new product and add the image instantly"): **item pictures**.
+  - SMACC's item card has one picture. Its file box `.FileUpload1` (under `.itemImage`) refuses over 100 KB, asks a
+    "make it smaller" question at 10–100 KB, takes ≤ 10,000 bytes at once (2 s progress bar holding the buttons).
+    Save sends it (`saveImage` → `/UploadHttpHandler.ashx`) with the item; `CommonWebService.asmx/GetItemImageInfo
+    {'itemCode'}` gives it back as a JSON-encoded base64 JPEG (`d` null = none).
+  - form.js: `ZodForm.shrinkImage(blob, 10000)` (canvas JPEG, long side 480→120, quality 0.82→0.42, white
+    background, photo orientation) and `F.icImage` / `F.icSetImage(code, blob, {onAsk, dry})` on the `ic` page:
+    open the item, `.btnUpdate1`, the file into `.FileUpload1` through DataTransfer + change, wait for the preview
+    and an enabled Save, SMACC's own Save, then GetItemImageInfo again (new ≠ old = saved; same/unreadable =
+    unsure). Run on SMACC 01/12/2026 with `dry` (item 020004, 567 KB → 8.9 KB, Save ready, then Cancel, no SaveRec).
+    **Save itself has never been pressed** from the app or the add-on.
+  - app.js: Items & prices → the item's window shows its picture (`itemPic`, kept 10 min) and, with item card rights
+    (`canLink()`), "📷 تصوير" (`<input accept=image/* capture=environment>`) and "🖼 من المعرض". The shrunk picture
+    goes into `IMQ` (localStorage `zodapp|imq`, 40 rows, the picture data dropped once saved) and `bcRun` runs it
+    after any waiting barcode link (same hidden page, one at a time). Status pill, retry / remove in the window.
+  - MainActivity: `onShowFileChooser` with capture + image → `ActivityResultContracts.TakePicture` into
+    `cache/photo` (FileProvider path added; old photos deleted on the next one); otherwise the usual picker. No CAMERA
+    permission (the camera app takes the photo). Not run on a phone yet.
+  - The PC add-on 3.4.0 has the same form.js plus pics.js (folder of pictures named by item code or barcode,
+    auto-shrink of any picture put in the box, paste and drop). The repo's `extension/` copy is still 3.3.17.
+  - Tested on the mock (big photo → 9 KB, queue, saved, failure + retry, read back after reload).
 - Still opening SMACC's own web screen: editing a saved document, and the login page only for an SMS
   code / picture code.
 - `extension/` + `android-js/` + `tools/build_bundle.py`: the Chrome extension bundled into

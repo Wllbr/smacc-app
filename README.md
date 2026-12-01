@@ -57,6 +57,13 @@ reads it back to be sure; SMACC's item search then finds the item by it on every
 item card page in SMACC. The same works outside a count, in **Items & prices**: open an item and scan into "Item
 barcode", or scan an unknown barcode first and then pick the item by name.
 
+**Item pictures (build 14).** An item's window in Items & prices shows the item's picture from SMACC and has
+"Take a photo" (the phone's camera) and "From the gallery". SMACC keeps only small pictures (10 KB), so the photo
+is made smaller first (a 3 MB photo becomes about 9 KB). It is saved on the item card in the background through
+SMACC's own item card page (Update, the picture box, SMACC's Save), one at a time with the barcode links, and read
+back from SMACC to be sure. Needs the item card page in SMACC. The PC add-on (3.4.0) does the same from a folder of
+pictures named by item code or barcode.
+
 ## Install
 1. Open **Releases** → latest build → download `ZOD-SMACC.apk` on your phone.
 2. Open it and allow "install unknown apps" for your browser when Android asks.
