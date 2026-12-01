@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Files the app may hand to another app (FileProvider): only the PDFs it makes for "Share PDF". -->
+<!-- Files the app hands to another app (FileProvider): the PDFs it makes for "Share PDF", and the file Android's
+     camera app writes a photo into for an item's picture (build 14). -->
 <paths>
     <cache-path name="pdf" path="pdf/" />
+    <cache-path name="photo" path="photo/" />
 </paths>

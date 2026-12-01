@@ -711,6 +711,72 @@ window.ZodForm = (function () {
       return { ok: false, unsure: true, auth: r.auth, msg: r.msg || r.notes || 'no answer from SMACC' };
     };
 
+    /* ---------- item card: the item's picture ----------
+       SMACC's item card has one picture: its file box (.FileUpload1, under the picture) checks the file (jpg, png,
+       gif, bmp…; over 100 KB refused; 10–100 KB "will be made smaller" question; up to 10 KB taken at once), shows
+       it in .itemImage and runs a 2 s progress bar that holds its buttons. SMACC's Save then posts the file to
+       /UploadHttpHandler.ashx (its saveImage) and saves the item. GetItemImageInfo { 'itemCode' } gives it back as
+       base64 (null = none). The picture handed in here is already 10 KB or less (shrinkImage below). Read on
+       SMACC's page 01/12/2026; every step up to Save run there, then cancelled. */
+    F.icImage = async function (code) {   // the item's picture in SMACC now: base64, '' = none, null = could not read
+      try {
+        var res = await fetch('/WebServices/CommonWebService.asmx/GetItemImageInfo', {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: "{ 'itemCode' : '" + String(code).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'}"
+        });
+        if (!res.ok) return null;
+        var j = await res.json();
+        if (j.d == null) return '';
+        var v = j.d;
+        try { v = JSON.parse(j.d); } catch (e) { /* already the text */ }
+        return String(v || '');
+      } catch (e) { return null; }
+    };
+    /* opt.dry: every step, then SMACC's Cancel (nothing saved). opt.onAsk: a question SMACC asks while saving. */
+    F.icSetImage = async function (code, file, opt) {
+      opt = opt || {};
+      await F.ready; need();
+      code = String(code);
+      var before = F.msgs.length;
+      if (!file || !(file.size > 0)) return { ok: false, msg: 'no picture' };
+      if (file.size > 10000) return { ok: false, msg: 'the picture is over 10 KB' };
+      if (!await F.icLoad(code)) return { ok: false, msg: msgsSince(before) || 'SMACC did not open the item' };
+      if ($('#cpBulk_cpForm_SubItemSupport').is(':checked')) return { ok: false, msg: 'this is a category, not an item' };
+      var old = opt.dry ? null : await F.icImage(code);
+      var up = firstVisible('.btnUpdate1');
+      if (!up) return { ok: false, msg: 'no edit button: this login may not change items' };
+      up.click();
+      if (!await waitFor(editing, 10000)) return { ok: false, msg: msgsSince(before) || 'SMACC did not open the item for changes' };
+      await settle();
+      var stop = async function (m) { var t = msgsSince(before); await F.cancel(); return { ok: false, msg: t || m }; };
+      var inp = d.querySelector('.FileUpload1');
+      if (!inp || inp.disabled) return stop('SMACC\'s picture box is not there');
+      try {   // the file goes into SMACC's own box, as if picked there
+        var f2 = new w.File([file], (code.replace(/[^\w.-]/g, '_') || 'item') + '.jpg', { type: file.type || 'image/jpeg' });
+        var dt = new w.DataTransfer();
+        dt.items.add(f2);
+        inp.files = dt.files;
+      } catch (e) { return stop('could not put the picture in SMACC\'s box'); }
+      inp.dispatchEvent(new w.Event('change', { bubbles: true }));   // SMACC's own check and preview
+      var shown = await waitFor(function () {
+        var im = d.querySelector('.itemImage');
+        return im && /^data:image/.test(im.getAttribute('src') || '') ? im : null;
+      }, 5000);
+      var box = d.querySelector('.FileUpload1');
+      if (!shown || !box || !box.files || !box.files.length) return stop('SMACC did not take the picture');
+      // its progress bar holds every button for about 2 s
+      if (!await waitFor(function () { var b = firstVisible('.btnSaveAddUpdate'); return b && !b.disabled; }, 8000)) return stop('SMACC did not finish taking the picture');
+      if (opt.dry) { await F.cancel(); return { ok: true, dry: true, msg: msgsSince(before) }; }
+      var r = await F.save(opt.onAsk, { loose: true });
+      await sleep(300); await settle();
+      if (editing()) await F.cancel();   // SMACC refused: leave its page clean for the next one
+      var now = await F.icImage(code);
+      for (var k = 0; k < 3 && !(now && now !== old) && (r.ok || r.unsure); k++) { await sleep(1200); now = await F.icImage(code); }   // the picture may be sent just after the item
+      if (now && now !== old) return { ok: true, msg: r.notes || '' };
+      if (now === null || (now && now === old)) return { ok: false, unsure: true, auth: r.auth, msg: r.msg || r.notes || 'no answer from SMACC' };
+      return { ok: false, auth: r.auth, msg: r.msg || r.notes || 'not saved' };
+    };
+
     /* SMACC's own Save button. The answer comes from SaveRec ("success||<number>"); a question SMACC asks in
        its own window on the way (onAsk) is shown by the app, and the answer pressed in SMACC's window. */
     function openModal() {
@@ -783,5 +849,39 @@ window.ZodForm = (function () {
     };
     return F;
   }
-  return { open: open, PAGES: PAGES };
+
+  /* A photo (any size, camera or file) made into a JPEG of 10 KB or less for SMACC's item picture: the long side
+     at most 480 px, then smaller and lower quality until it fits. Turned the right way up (the photo's own
+     orientation). → Promise of a Blob. */
+  async function shrinkImage(blob, max) {
+    max = max || 10000;
+    var bmp = null, img = null;
+    try { bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch (e) { bmp = null; }
+    if (!bmp) {   // older WebView: through an <img>
+      var url = URL.createObjectURL(blob);
+      try {
+        img = await new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { rej(new Error('not a picture')); }; i.src = url; });
+      } finally { setTimeout(function () { URL.revokeObjectURL(url); }, 1000); }
+    }
+    var src = bmp || img, W = bmp ? bmp.width : img.naturalWidth, H = bmp ? bmp.height : img.naturalHeight;
+    if (!W || !H) throw new Error('not a picture');
+    var cv = document.createElement('canvas'), cx = cv.getContext('2d');
+    var toBlob = function (q) { return new Promise(function (res) { cv.toBlob(function (b) { res(b); }, 'image/jpeg', q); }); };
+    var best = null, sides = [480, 400, 320, 260, 200, 160, 120], qs = [0.82, 0.72, 0.62, 0.52, 0.42];
+    for (var i = 0; i < sides.length; i++) {
+      var k = Math.min(1, sides[i] / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+      cv.width = w; cv.height = h;
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);   // a transparent PNG on white, not black
+      cx.drawImage(src, 0, 0, w, h);
+      for (var j = 0; j < qs.length; j++) {
+        var b = await toBlob(qs[j]);
+        if (b && b.size <= max) { if (bmp && bmp.close) bmp.close(); return b; }
+        if (b && (!best || b.size < best.size)) best = b;
+      }
+    }
+    if (bmp && bmp.close) bmp.close();
+    if (best && best.size <= max) return best;
+    throw new Error('could not make the picture small enough');
+  }
+  return { open: open, PAGES: PAGES, shrinkImage: shrinkImage };
 })();

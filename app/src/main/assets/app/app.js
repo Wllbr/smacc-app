@@ -824,6 +824,7 @@
         add(p, add(el('div', 'note warn'), document.createTextNode(L('اضغط «ربط» ليُضاف الباركود ', 'Tap "Link" to add barcode ')), ltr(link),
           document.createTextNode(L(' إلى هذا الصنف في SMACC.', ' to this item in SMACC.'))), bcWrap);
       }
+      picBox(p, it);
       add(p, c, el('h2', null, L('المخزون في كل فرع', 'Stock in each branch')), st);
       if (!link) p.appendChild(bcWrap);
       barcodeBox(bcWrap, it, '', link);
@@ -1713,7 +1714,11 @@
     'SMACC did not open its barcode window': 'لم يفتح SMACC نافذة الباركود', 'SMACC\'s add barcode button is not there': 'زر «إضافة باركود» في SMACC غير موجود',
     'SMACC did not add a barcode line': 'لم يضف SMACC سطر باركود', 'SMACC did not accept the barcode': 'لم يقبل SMACC الباركود',
     'SMACC did not keep the name': 'لم يقبل SMACC الاسم', 'SMACC did not keep the mobile number': 'لم يقبل SMACC رقم الجوال',
-    'SMACC did not keep the VAT number': 'لم يقبل SMACC الرقم الضريبي', 'SMACC did not keep the CR number': 'لم يقبل SMACC رقم السجل التجاري'
+    'SMACC did not keep the VAT number': 'لم يقبل SMACC الرقم الضريبي', 'SMACC did not keep the CR number': 'لم يقبل SMACC رقم السجل التجاري',
+    'SMACC\'s picture box is not there': 'مربع الصورة في SMACC غير موجود', 'could not put the picture in SMACC\'s box': 'تعذر وضع الصورة في مربع SMACC',
+    'SMACC did not take the picture': 'لم يقبل SMACC الصورة', 'SMACC did not finish taking the picture': 'لم ينتهِ SMACC من أخذ الصورة',
+    'the picture is over 10 KB': 'الصورة أكبر من 10 كيلوبايت', 'no picture': 'لا توجد صورة', 'not a picture': 'ليست صورة يمكن قراءتها',
+    'could not make the picture small enough': 'تعذر تصغير الصورة بما يكفي', 'no answer from SMACC': 'لم يصل رد واضح من SMACC', 'not saved': 'لم يُحفظ'
   };
   function fmsg(s) {
     s = String(s || '');
@@ -2794,12 +2799,14 @@
     });
   }
   function bcDrop() { if (bcF && !bcBusy) { try { bcF.close(); } catch (e) { /* ignore */ } bcF = null; } }
-  function bcRun() {   // one link at a time with SMACC's own item card page
+  function bcRun() {   // one at a time with SMACC's own item card page: barcode links first, then item pictures
     if (bcBusy || !window.ZodForm) return;
     var j = BCQ.filter(function (x) { return x.st === 'wait'; })[0];
+    var im = j ? null : IMQ.filter(function (x) { return x.st === 'wait' && x.data; })[0], job = j || im;
     clearTimeout(bcIdleT);
-    if (!j) { bcIdleT = setTimeout(bcDrop, 120000); return; }
-    bcBusy = true; j.st = 'busy'; j.msg = ''; bcqChanged();
+    if (!job) { bcIdleT = setTimeout(bcDrop, 120000); return; }
+    var kept = im ? imqChanged : bcqChanged;
+    bcBusy = true; job.st = 'busy'; job.msg = ''; kept();
     if (!bcF || bcF.closed || bcF.lost || bcF.auth || bcF.broken) {
       bcDrop();
       try { bcF = window.ZodForm.open('ic'); bcF.ready.catch(function () { if (bcF) bcF.broken = true; }); } catch (e) { bcF = null; }
@@ -2807,18 +2814,128 @@
     var F = bcF;
     Promise.resolve().then(function () {
       if (!F) throw new Error('SMACC did not open its page');
+      if (im) return F.icSetImage(im.code, blobOf(im.data), { onAsk: function (qn, answer) { bcAsk({ code: im.code, name: im.name, bc: L('صورة الصنف', 'Item picture') }, qn, answer); } });
       return F.icAddBarcode(j.code, j.bc, { onAsk: function (qn, answer) { bcAsk(j, qn, answer); } });
     }).catch(function (e) {
       return { ok: false, auth: !!(e && e.auth), msg: (e && e.message) || '' };
     }).then(function (r) {
       bcBusy = false;
-      if (r.ok) { j.st = 'ok'; j.at = Date.now(); SR = {}; }
-      else if (r.auth) { j.st = 'wait'; bcqChanged(); bcDrop(); showLogin(); return; }   // goes on when the count screen opens again
-      else { j.st = r.unsure ? 'unsure' : 'err'; j.msg = fmsg(r.msg || ''); toast(L('لم يُحفظ الباركود ', 'Barcode not saved ') + j.bc + ': ' + (j.name || j.code), 4000); }
+      if (r.ok) { job.st = 'ok'; job.at = Date.now(); if (im) PIC[im.code] = { src: im.data, t: Date.now() }; else SR = {}; }
+      else if (r.auth) { job.st = 'wait'; kept(); bcDrop(); showLogin(); return; }   // goes on when the items or count screen opens again
+      else {
+        job.st = r.unsure ? 'unsure' : 'err'; job.msg = fmsg(r.msg || '');
+        toast(im ? L('لم تُحفظ صورة الصنف: ', 'Item picture not saved: ') + (im.name || im.code) : L('لم يُحفظ الباركود ', 'Barcode not saved ') + j.bc + ': ' + (j.name || j.code), 4000);
+      }
       if (!r.ok) bcDrop();   // start the next one on a fresh page
-      bcqChanged();
+      kept();
       setTimeout(bcRun, 300);
     });
+  }
+
+  /* ---------- the item's picture (the picture on SMACC's item card) ----------
+     A photo taken or picked in an item's window is made into a JPEG of 10 KB or less (SMACC keeps only small
+     pictures; form.js shrinkImage), waits in a queue on this phone, and is put on the item with SMACC's own item
+     card page out of sight (form.js icSetImage: تحديث, SMACC's picture box, SMACC's own Save), one at a time
+     together with the barcode links, then read back from SMACC. */
+  var IMQ_KEY = 'zodapp|imq', IMQ = [], PIC = {};
+  try { IMQ = JSON.parse(localStorage.getItem(IMQ_KEY) || '[]') || []; } catch (e) { IMQ = []; }
+  IMQ.forEach(function (x) { if (x.st === 'busy') { x.st = 'unsure'; x.msg = ''; } });
+  function imqChanged() {   // a saved picture is not kept on the phone; at most 40 rows
+    IMQ.forEach(function (x) { if (x.st === 'ok') delete x.data; });
+    IMQ = IMQ.slice(-40);
+    try { localStorage.setItem(IMQ_KEY, JSON.stringify(IMQ)); } catch (e) { /* ignore */ }
+    bcqChanged();   // the same screens are told
+  }
+  function imQueued(code) { for (var i = IMQ.length - 1; i >= 0; i--) if (IMQ[i].code === code) return IMQ[i]; return null; }
+  function itemPic(code, fresh) {   // the item's picture in SMACC (its item card's own call): a data: address, '' = none
+    var c = PIC[code];
+    if (c && !fresh && Date.now() - c.t < 600000) return Promise.resolve(c.src);
+    return ws('GetItemImageInfo', "{ 'itemCode' : '" + q(code) + "'}").then(function (d) {
+      var v = d == null ? '' : String(d);
+      if (/^\s*"/.test(v)) { try { v = JSON.parse(v); } catch (e) { /* as it is */ } }
+      v = String(v || '').trim();
+      var src = v && v !== 'null' ? (/^data:/.test(v) ? v : 'data:image/jpeg;base64,' + v) : '';
+      PIC[code] = { src: src, t: Date.now() };
+      return src;
+    });
+  }
+  function dataUrlOf(blob) {
+    return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = function () { rej(new Error('not a picture')); }; r.readAsDataURL(blob); });
+  }
+  function blobOf(src) {
+    var m = /^data:([^;,]+)?(;base64)?,(.*)$/.exec(src || '');
+    if (!m) return null;
+    var bin = atob(m[3]), a = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return new Blob([a], { type: m[1] || 'image/jpeg' });
+  }
+  function picAdd(it, file) {   // → the queued job
+    return window.ZodForm.shrinkImage(file, 10000).then(dataUrlOf).then(function (src) {
+      IMQ = IMQ.filter(function (x) { return !(x.code === it.code && x.st !== 'busy'); });
+      var j = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), code: it.code, name: it.name, data: src, st: 'wait', t: Date.now() };
+      IMQ.push(j);
+      imqChanged();
+      bcRun();
+      return j;
+    });
+  }
+  function picBox(p, it) {   // the item's picture in SMACC; with item card rights, a photo for it (camera or gallery)
+    var wrap = el('div', 'card picbox'), img = el('img', 'itempic'), none = el('div', 'muted small', '…'), stat = el('div', 'small');
+    img.alt = ''; img.style.display = 'none';
+    add(p, add(wrap, img, none, stat));
+    function show(src) {
+      img.style.display = src ? '' : 'none';
+      none.style.display = src ? 'none' : '';
+      if (src) img.src = src; else none.textContent = L('لا توجد صورة لهذا الصنف في SMACC', 'No picture for this item in SMACC');
+    }
+    function pending() { var j = imQueued(it.code); return j && j.st !== 'ok' && j.data ? j : null; }
+    function drawJob() {
+      var j = imQueued(it.code);
+      stat.textContent = '';
+      if (!j || (j.st === 'ok' && !(j.at > Date.now() - 60000))) return;
+      if (pending()) show(j.data);   // the new picture, while it is being saved
+      add(stat, add(el('div', 'row'), el('span', 'grow muted', L('الصورة الجديدة', 'The new picture')), bcPill(j)));
+      if (j.msg) stat.appendChild(el('div', 'small badc pre', j.msg));
+      if (j.st === 'unsure') stat.appendChild(el('div', 'small muted', L('لم يصل رد واضح من SMACC. افتح الصنف مرة أخرى لترى الصورة التي في SMACC.', 'No clear answer from SMACC. Open the item again to see the picture SMACC has.')));
+      if ((j.st === 'err' || j.st === 'unsure') && j.data) {
+        stat.appendChild(add(el('div', 'row2'),
+          btnOf('ghost', L('إعادة', 'Retry'), function () { j.st = 'wait'; j.msg = ''; imqChanged(); bcRun(); }),
+          btnOf('ghost', L('حذف', 'Remove'), function () { IMQ.splice(IMQ.indexOf(j), 1); imqChanged(); load(true); })));
+      }
+    }
+    function load(fresh) {
+      itemPic(it.code, fresh).then(function (src) { if (wrap.isConnected && !pending()) show(src); },
+        function () { if (!pending()) { none.style.display = ''; none.textContent = L('تعذر تحميل الصورة', 'Could not load the picture'); } });
+    }
+    load();
+    drawJob();
+    bcWatch(function () {
+      var j = imQueued(it.code);
+      if (j && j.st === 'ok' && j.at > Date.now() - 3000 && PIC[it.code]) show(PIC[it.code].src);
+      drawJob();
+    }, function () { return wrap.isConnected; });
+    if (!canLink() || !window.ZodForm || !window.ZodForm.shrinkImage) return;
+    function picInput(camera) {
+      var i = el('input');
+      i.type = 'file'; i.accept = 'image/*'; i.style.display = 'none';
+      if (camera) i.setAttribute('capture', 'environment');
+      i.addEventListener('change', function () {
+        var f = i.files && i.files[0];
+        if (!f) return;
+        stat.textContent = '';
+        stat.appendChild(spinner());
+        picAdd(it, f).then(function () { i.value = ''; drawJob(); }, function () {
+          i.value = '';
+          stat.textContent = '';
+          stat.appendChild(note('bad', L('تعذر قراءة الصورة', 'Could not read the picture')));
+        });
+      });
+      return i;
+    }
+    var cam = picInput(true), gal = picInput(false);
+    add(wrap, add(el('div', 'row2'),
+      btnOf('', '📷 ' + L('تصوير', 'Take a photo'), function () { cam.click(); }),
+      btnOf('ghost', '🖼 ' + L('من المعرض', 'From the gallery'), function () { gal.click(); })), cam, gal);
   }
   function bcAsk(j, qn, answer) {   // SMACC asks something while saving the item: same question, same buttons
     openSheet(function (p) {

@@ -94,6 +94,30 @@ class MainActivity : AppCompatActivity() {
         fileCallback = null
     }
 
+    // "Take a photo" for an item's picture (<input accept="image/*" capture>): Android's own camera app writes
+    // the photo into the app's cache (cache/photo, only the last one kept) and the page gets it as the chosen file
+    private var photoUri: Uri? = null
+    private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = photoUri
+        photoUri = null
+        fileCallback?.onReceiveValue(if (ok && u != null) arrayOf(u) else null)
+        fileCallback = null
+    }
+
+    private fun startPhoto(): Boolean = try {
+        val d = java.io.File(cacheDir, "photo")
+        d.mkdirs()
+        d.listFiles()?.forEach { it.delete() }
+        val f = java.io.File(d, "item_${System.currentTimeMillis()}.jpg")
+        val u = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
+        photoUri = u
+        takePhoto.launch(u)
+        true
+    } catch (e: Exception) {
+        photoUri = null
+        false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -385,6 +409,9 @@ class MainActivity : AppCompatActivity() {
         ): Boolean {
             fileCallback?.onReceiveValue(null)
             fileCallback = filePathCallback
+            val photo = fileChooserParams.isCaptureEnabled &&
+                fileChooserParams.acceptTypes.any { it.startsWith("image") }
+            if (photo && startPhoto()) return true   // no camera app: the usual picker below
             return try {
                 filePicker.launch(fileChooserParams.createIntent())
                 true
