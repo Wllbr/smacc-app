@@ -39,6 +39,10 @@ branch or salesperson, the app shows it fixed instead of a choice. Users with tr
 get "Transfer stock to this branch": it finds the branch that has the missing items and makes a stock
 transfer draft. Tiles and pages a user has no rights to in SMACC are hidden. The invoice page is made
 ready while the home screen is idle so review is quicker (Settings → Keep the invoice page ready).
+Sellers (a login SMACC holds to one salesperson or one branch) can't put more on an invoice than the branch has;
+other logins see the shortage in red. Each line, the totals and the review show the profit: the amount before VAT
+minus the average cost (hidden with Settings → Show cost). An opened quotation has "Turn into a sales invoice": it
+fills a new invoice with the quotation's customer, branch, salesperson and items (not linked to the quotation in SMACC).
 
 **Stock count, adjustments, opening stock.** Stock count (جرد المخزون): pick the branch, scan or type
 codes; quick mode adds 1 per scan; blind count hides SMACC's quantity. "Differences" compares with

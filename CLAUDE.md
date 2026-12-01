@@ -159,6 +159,25 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
   - Not measured on the phone yet (it was not connected); the hidden sales-invoice page kept ready
     (`warmSi`) runs on the same thread as the app's screen and is the next suspect if it still lags
     (Settings → "Keep the invoice page ready" turns it off).
+- Build 13 (2026-12-01, owner: "I can choose quantity over the quantity we have … put a limit … for sellers only;
+  also do quote to invoice; also show us how much profit we make … the amount before VAT and after cost is our profit"):
+  - **Seller stock limit** (sales invoice only): `capQty()` = SMACC holds this login to one salesperson or one branch
+    (`LOCKS.si.smOff || whOff`, learnt from SMACC's invoice page). Then: the line's + stops at the branch stock, an
+    item with no stock (or no more) is not added ("لا يكفي المخزون"), a typed quantity above it is refused, "Review
+    and save" stops, and the review blocks Save if SMACC's own item window (`InHandQuantity`) shows less. Other
+    logins (the owner) still see the red stock mark and may go over. If the owner's own login is held to a branch,
+    it is limited too (not checked on the real logins).
+  - **Profit** = price × quantity − discount − average cost × quantity (cost from `SelectItemCardUnitString`, base
+    unit; cost 0 = unknown, not counted). Shown per line, live in the line window, in the draft's totals, and in the
+    review on SMACC's own figures (net − VAT − Σ cost × SMACC's quantity). Sales invoice and quotation only; hidden
+    with Settings → Show cost (sellers see it too unless that is off on their phone).
+  - **Quotation → invoice**: button on an opened quotation. Builds the `si` draft (customer, branch, salesperson by
+    code or by name from SMACC's lists, invoice type, notes "عرض سعر رقم <no>", lines with the quotation's quantity,
+    Price and DiscountAmount; asks before replacing an unsaved invoice draft) → the normal review and SMACC's Save.
+    **Not linked to the quotation inside SMACC** (SMACC's own "from quotation" step was never recorded). Invoice
+    lines take SMACC's usual unit: the review warns when the quotation's UnitName differs. Real quotation header
+    field names (WarehouseCode/SalesmanCode/CustomerCode) not seen on live data; name matching is the fallback.
+  - Tested on the mock only (seller and owner, limit, refusal, review block, unit warning, profit, replace question).
 - Still opening SMACC's own web screen: editing a saved document, and the login page only for an SMS
   code / picture code.
 - `extension/` + `android-js/` + `tools/build_bundle.py`: the Chrome extension bundled into

@@ -659,8 +659,47 @@
 
     var btn = function (cls, text, fn) { var b = el('button', 'btn ' + cls, text); b.addEventListener('click', fn); box.appendChild(b); };
     if (D.print) printRow(box, kind, no);
+    if (kind === 'sq' && can('salesinvoicepage') && lines.length) btn('', L('تحويل إلى فاتورة مبيعات', 'Turn into a sales invoice'), function () { quoteToInvoice(h, lines); });
     if (D.ret) btn('ghost', L('عمل مرتجع', 'Make a return'), function () { go('new/' + (kind === 'si' ? 'sr' : 'pr') + '/' + encodeURIComponent(no)); });
     if (D.open) btn('ghost', L('تعديل في SMACC', 'Edit in SMACC'), function () { smacc(D.url + '#zod-open=' + encodeURIComponent(no)); });
+  }
+  /* A quotation → a new sales invoice in the app: customer, branch, salesperson, invoice type and the items with
+     the quotation's quantities, prices and discounts. It then goes through the usual review and SMACC's own Save
+     (the sales invoice path), so a seller's stock limit applies. The invoice is NOT linked to the quotation inside
+     SMACC (SMACC's own "from a quotation" step was never recorded); its notes say which quotation it came from. */
+  function quoteToInvoice(h, lines) {
+    var no = String(h.QuotationNumber || '').trim(), cur = loadDraft('si');
+    function make() {
+      toast(L('جارٍ التجهيز…', 'Getting it ready…'), 1500);
+      var safe = function (p) { return p.then(null, function () { return []; }); };
+      Promise.all([safe(codeList('INV_WarehouseNames', '0')), safe(codeList('INV_SalesmanNames', ''))]).then(function (r) {
+        var byName = function (a, n) { n = String(n || '').trim(); return n ? (a || []).filter(function (x) { return x.name === n; })[0] || null : null; };
+        var last = lastOf('si'), whName = String(h.WarehouseName || '').trim();
+        var wh = String(h.WarehouseCode || '').trim() || (byName(r[0], whName) || {}).code || '';
+        var sm = String(h.SalesmanCode || '').trim() || (byName(r[1], h.SalesmanName) || {}).code || '';
+        var code = String(h.CustomerCode || '').trim(), cat = String(h.TaxCategoryCode == null ? '' : h.TaxCategoryCode);
+        var dr = {
+          kind: 'si', lines: [], sm: sm || last.sm || '', wh: wh || last.wh || '', whName: wh ? whName : last.whName || '', to: '', pay: last.pay || '1',
+          cat: cat === '1' || cat === '2' ? cat : '', notes: 'عرض سعر رقم ' + no, ref: '', fromQuote: no,
+          cust: code && code !== '2' ? { code: code, name: String(h.CustomerName || '').trim(), vat: String(h.BuyerVATNumber || h.CustomerVAT || h.VATNumber || '').trim() } : { code: '2', name: 'نقدي', vat: '' }
+        };
+        lines.forEach(function (x) {
+          var c = String(x.ItemCode || '').trim(), n = num(x.Quantity);
+          if (!c || !(n > 0)) return;
+          dr.lines.push({ code: c, name: String(x.ItemName || c).trim(), qty: n, listPrice: num(x.Price), price: num(x.Price), disc: num(x.DiscountAmount), stock: null, cost: null, qunit: String(x.UnitName || '').trim() });
+        });
+        if (!dr.lines.length) { toast(L('لا توجد أصناف في عرض السعر', 'The quotation has no items')); return; }
+        saveDraft(dr);
+        go('new/si');
+      });
+    }
+    if (!(cur && Array.isArray(cur.lines) && cur.lines.length)) { make(); return; }
+    openSheet(function (p) {   // an invoice being made in the app is not thrown away without asking
+      add(p, el('h3', null, L('فاتورة لم تكتمل', 'An unfinished invoice')),
+        note('warn', L('في التطبيق فاتورة مبيعات لم تُحفظ (', 'The app has a sales invoice not saved yet (') + cur.lines.length + L(' صنف). التحويل يستبدلها بعرض السعر.', ' items). Turning the quotation into an invoice replaces it.')),
+        btnOf('', L('استبدالها بعرض السعر', 'Replace it with the quotation'), function () { closeSheet(); make(); }),
+        btnOf('ghost', L('فتح الفاتورة الحالية', 'Open the current invoice'), function () { closeSheet(); go('new/si'); }));
+    });
   }
   /* Print and Share PDF: the phone loads SMACC's own print of the document in a page the user never sees, then
      opens Android's print screen (Print) or makes the PDF itself and opens Android's share list (Share PDF:
@@ -1757,6 +1796,25 @@
     add(cs, document.createTextNode(L('التكلفة ', 'Cost ')), ltr(money(it.cost)));
     cs.classList.toggle('bad', !!(it.price && it.price < it.cost));
   }
+  /* Sellers can't sell more than the branch has (owner, 01/12/2026). A seller = a login SMACC holds to one
+     salesperson or one branch (SMACC's own user setting, learnt from its invoice page). Other logins still see the
+     red stock mark but may go over. */
+  function capQty() { var l = lockFor('si'); return !!(l.smOff || l.whOff); }
+  function overStock(ln) { return ln.stock != null && ln.qty > Math.max(0, ln.stock) + 1e-9; }
+  function noStockMsg(n) {
+    return n > 0 ? L('المخزون في الفرع ', 'Stock in the branch: ') + qty(n) + L(' فقط', ' only') : L('لا يوجد مخزون من هذا الصنف في الفرع', 'None of this item in the branch');
+  }
+  /* profit of a sales line (owner: "the amount before VAT minus the cost is our profit"): price × quantity −
+     discount − average cost × quantity. null when the price or the cost is not known (cost 0 = SMACC has none). */
+  function profitOf(price, n, disc, cost) {
+    if (price == null || !(cost > 0) || !(n > 0)) return null;
+    return (Number(price) || 0) * n - (Number(disc) || 0) - cost * n;
+  }
+  function profitEl(pf, sale, tag) {   // tag given = the value of a totals row (its label says "profit")
+    var pct = sale > 0 ? Math.round(pf / sale * 100) : null;
+    return add(el(tag || 'div', 'small ' + (pf < 0 ? 'badc' : 'okc')), tag ? null : document.createTextNode(L('الربح ', 'Profit ')), ltr(money(pf)),
+      pct != null ? document.createTextNode(' (') : null, pct != null ? ltr(pct + '%') : null, pct != null ? document.createTextNode(')') : null);
+  }
   function itemRow(it, wh, extra) {
     var c = el('button', 'card tap'), cs = el('span', 'cost');
     c.style.cssText = 'display:block;width:100%;text-align:start';
@@ -1868,10 +1926,10 @@
       var sb = add(el('div', 'row'), inp, canScan() ? scanBtn(function (code) { if (code) search(latin(code).trim(), true); }) : null);
       add(p, el('h3', null, L('إضافة أصناف', 'Add items')), sb, list, info, btnOf('', L('تم', 'Done'), closeSheet));
       var live = function (my) { return function () { return my === run && document.body.classList.contains('sheet') && sheetBody.contains(list); }; };
-      function pick(it, badge) {
+      function pick(it, badge) {   // n = the quantity on the document now; 0 = not added (a seller, no stock left)
         var n = onPick(it);
-        buzz(20);
-        if (badge) { badge.textContent = L('أضيف', 'Added') + (n > 1 ? ' ×' + n : ''); badge.style.display = ''; }
+        buzz(n ? 20 : 150);
+        if (badge) { badge.textContent = n ? L('أضيف', 'Added') + (n > 1 ? ' ×' + n : '') : L('لا يكفي المخزون', 'Not enough stock'); badge.className = 'pill' + (n ? '' : ' bad'); badge.style.display = ''; }
         return n;
       }
       function search(t, exact) {
@@ -1882,7 +1940,7 @@
           list.textContent = '';
           if (exact) {
             var up = t.toUpperCase(), hit = rows.filter(function (r) { return r.code.toUpperCase() === up; })[0] || (rows.length === 1 ? rows[0] : null);
-            if (hit) { var n = pick(hit, null); inp.value = ''; info.textContent = '✓ ' + hit.name + (n > 1 ? ' ×' + n : ''); inp.focus(); return; }
+            if (hit) { var n = pick(hit, null); inp.value = ''; info.textContent = n ? '✓ ' + hit.name + (n > 1 ? ' ×' + n : '') : '✕ ' + hit.name + ': ' + L('لا يكفي المخزون', 'not enough stock'); inp.focus(); return; }
           }
           if (!rows.length) { info.textContent = L('لا توجد أصناف', 'No items found'); return; }
           var shown = rows.slice(0, 40), cards = shown.map(function (it) {
@@ -1970,6 +2028,17 @@
         stockIn(ln.code, wh, whName).then(function (n) { ln.stock = n; }, noop).then(next);
       })();
     }
+    function fillLineCosts() {   // the average cost (for cost and profit) of lines that came without it: a kept draft, a quotation
+      if (M.who !== 'cust' || S.cost === false) return;
+      var todo = dr.lines.filter(function (ln) { return ln.cost == null; }), i = 0;
+      if (!todo.length) return;
+      (function next() {
+        if (!alive()) return;
+        if (i >= todo.length) { save(); soon(); return; }
+        var ln = todo[i++];
+        costOf(ln.code).then(function (v) { ln.cost = v; }, noop).then(next);
+      })();
+    }
     function draw() {
       if (!alive()) return;
       var y = view.scrollTop;
@@ -1978,6 +2047,8 @@
         add(view, note('ok', L('تحويل لفاتورة المبيعات: بعد الحفظ ارجع إلى الفاتورة، ويتحدث المخزون فيها.', 'A transfer for the sales invoice: after saving, go back to the invoice and its stock is updated.')),
           btnOf('ghost', L('رجوع للفاتورة بدون تحويل', 'Back to the invoice without a transfer'), function () { go('new/si'); }));
       }
+      if (kind === 'si' && dr.fromQuote) add(view, note('ok', L('من عرض السعر ', 'From quotation ') + dr.fromQuote + L('. راجع الأصناف والكميات ثم «مراجعة وحفظ».', '. Check the items and quantities, then "Review and save".')));
+      var cap = kind === 'si' && capQty(), showPf = M.who === 'cust' && S.cost !== false;
       var h = el('div', 'card');
       if (M.who === 'cust') {
         add(h, pickRow(L('العميل', 'Customer'), dr.cust ? dr.cust.name : '', dr.cust ? dr.cust.code + (dr.cust.vat ? ' · ' + dr.cust.vat : '') : '', function () {
@@ -2045,7 +2116,7 @@
       add(view, el('h2', null, L('الأصناف', 'Items') + ' (' + dr.lines.length + ')'));
       var lc = el('div', 'card lines');
       if (!dr.lines.length) lc.appendChild(el('div', 'muted small', L('لا توجد أصناف بعد', 'No items yet')));
-      var est = 0, unknown = false, short = 0;
+      var est = 0, unknown = false, short = 0, pfSum = 0, pfSale = 0, pfMiss = 0;
       dr.lines.forEach(function (ln, i) {
         // a purchase's price is SMACC's purchase price (shown in the review), not the selling price from the search
         var price = ln.price != null ? ln.price : M.cost ? null : ln.listPrice;
@@ -2057,15 +2128,21 @@
         var sub = add(el('div', 'row muted small wrap'), ltr(ln.code), cs, el('span', 'grow'),
           M.transfer ? null : price == null ? el('span', null, L('سعر SMACC', 'SMACC\'s price'))
             : add(el('span'), ltr(money(price)), ln.price != null && ln.price !== ln.listPrice ? document.createTextNode(' ✎') : null));
-        add(line, add(el('div', 'row'), el('div', 'grow', ln.name), stepper(ln.qty, null, function (n) {
+        add(line, add(el('div', 'row'), el('div', 'grow', ln.name), stepper(ln.qty, cap && ln.stock != null ? Math.max(0, ln.stock) : null, function (n) {
           if (n <= 0) { dr.lines.splice(i, 1); } else { ln.qty = n; ln.err = ''; }
           save(); draw();
         })), sub);
         if (Number(ln.disc)) line.appendChild(el('div', 'muted small', L('خصم ', 'Discount ') + money(ln.disc)));
+        if (showPf && price != null) {
+          var pf = profitOf(price, ln.qty, ln.disc, ln.cost), sale = (Number(price) || 0) * ln.qty - (Number(ln.disc) || 0);
+          if (pf == null) pfMiss++;
+          else { pfSum += pf; pfSale += sale; line.appendChild(profitEl(pf, sale)); }
+        }
         if (stockOn && ln.stock != null) {
           var over = ln.qty > ln.stock;
           if (over) short++;
-          line.appendChild(add(el('div', 'muted small'), document.createTextNode(L('المخزون في الفرع ', 'Stock in the branch ')), over ? add(el('span', 'pill bad'), ltr(qty(ln.stock))) : ltr(qty(ln.stock))));
+          line.appendChild(add(el('div', 'muted small'), document.createTextNode(L('المخزون في الفرع ', 'Stock in the branch ')), over ? add(el('span', 'pill bad'), ltr(qty(ln.stock))) : ltr(qty(ln.stock)),
+            cap && over ? el('span', 'badc', ' · ' + L('أكثر من المخزون: خفّض الكمية', 'More than the stock: lower the quantity')) : null));
         }
         if (ln.err) line.appendChild(note('bad', ln.err));
         line.addEventListener('click', function () { editLine(i); });
@@ -2077,6 +2154,12 @@
         if (!dr.wh) { toast(L('اختر الفرع أولاً', 'Choose the branch first')); return; }
         pickItems(dr.wh, function (it) {
           var ex = dr.lines.filter(function (l) { return l.code === it.code; })[0];
+          var have = it.stock != null ? it.stock : ex ? ex.stock : null;
+          if (kind === 'si' && capQty() && have != null && (ex ? ex.qty : 0) + 1 > Math.max(0, have) + 1e-9) {
+            if (ex && it.stock != null) { ex.stock = it.stock; save(); draw(); }
+            toast(noStockMsg(have), 3000);
+            return 0;
+          }
           if (ex) { ex.qty += 1; ex.err = ''; if (it.stock != null) ex.stock = it.stock; }
           else {
             ex = { code: it.code, name: it.name, qty: 1, listPrice: it.price, price: null, disc: 0, stock: it.stock, cost: it.cost != null ? it.cost : null };
@@ -2101,6 +2184,10 @@
           kv(tc, L('قبل الضريبة (تقريبي)', 'Before VAT (estimate)'), money(est), true);
           kv(tc, L('الإجمالي مع الضريبة (تقريبي)', 'Total with VAT (estimate)'), add(el('b'), ltr(money(est * 1.15))));
         } else kv(tc, L('الإجمالي (تقريبي)', 'Total (estimate)'), money(est), true);
+        if (showPf && pfSale) {
+          kv(tc, L('الربح (قبل الضريبة ناقص متوسط التكلفة)', 'Profit (before VAT minus average cost)'), profitEl(pfSum, pfSale, 'b'));
+          if (pfMiss) tc.appendChild(el('div', 'muted small', L('لم يُحسب ', 'Not counted: ') + pfMiss + L(' صنف بلا تكلفة معروفة', ' item(s) with no known cost')));
+        }
         add(view, el('h2', null, L('الإجمالي', 'Totals')), tc, el('div', 'muted small', L('الأسعار والضريبة النهائية يحسبها SMACC في المراجعة', 'SMACC works out the final prices and VAT in the review')));
       }
       var go1 = el('button', 'btn', L('مراجعة وحفظ', 'Review and save'));
@@ -2111,7 +2198,11 @@
           : !dr.wh ? L('اختر الفرع', 'Choose the branch')
           : M.transfer && (!dr.to || dr.to === dr.wh) ? L('اختر فرعاً آخر للتحويل إليه', 'Choose another branch to transfer to')
           : M.sm && !dr.sm ? L('اختر البائع', 'Choose the salesman') : '';
-        if (miss) { toast(miss, 3000); return; }
+        if (!miss && kind === 'si' && capQty()) {
+          var ov = dr.lines.filter(overStock)[0];
+          if (ov) miss = ov.name + ': ' + noStockMsg(ov.stock);
+        }
+        if (miss) { toast(miss, 3500); return; }
         if (!document.body.classList.contains('sheet')) reviewMake(kind, dr, { catOf: catOf, redraw: draw });
       });
       var clr = el('button', 'btn ghost', L('مسح والبدء من جديد', 'Clear and start again')), armed = 0;
@@ -2127,22 +2218,32 @@
       var ln = dr.lines[i];
       openSheet(function (p) {
         var qn = numIn(ln.qty), pr = numIn(ln.price != null ? ln.price : '', M.cost ? L('سعر SMACC', 'SMACC\'s price') : money(ln.listPrice)), dc = numIn(ln.disc || '');
+        var lim = kind === 'si' && capQty() && ln.stock != null ? Math.max(0, ln.stock) : null;
         add(p, el('h3', null, ln.name), add(el('div', 'muted small'), ltr(ln.code)),
-          field(L('الكمية', 'Quantity'), qn),
+          field(L('الكمية', 'Quantity') + (lim != null ? ' (' + L('المخزون ', 'stock ') + qty(lim) + ')' : ''), qn),
           M.transfer ? null : field((M.cost ? L('سعر الشراء قبل الضريبة', 'Purchase price before VAT') : L('السعر قبل الضريبة', 'Price before VAT')) +
             (M.cost ? '' : ' (' + L('فارغ = سعر SMACC', 'empty = SMACC\'s price') + ')'), pr),
           M.transfer ? null : field(L('مبلغ الخصم', 'Discount amount'), dc));
-        var withVat = el('div', 'muted small');
+        var withVat = el('div', 'muted small'), pfBox = el('div');
         var upd = function () {
           var v = readNum(pr); v = v == null && !M.cost ? ln.listPrice : v;
           withVat.textContent = (M.vat && v != null ? L('السعر مع الضريبة: ', 'Price with VAT: ') + money(v * 1.15) : '') +
             (!M.cost && ln.cost && S.cost !== false ? (M.vat && v != null ? ' · ' : '') + L('التكلفة: ', 'Cost: ') + money(ln.cost) + (v != null && v < ln.cost ? ' ⚠' : '') : '');
+          // the profit as it is typed: (price × quantity − discount) − cost × quantity
+          pfBox.textContent = '';
+          if (M.who === 'cust' && S.cost !== false) {
+            var n = readNum(qn), dsc = readNum(dc) || 0;
+            if (n == null) n = ln.qty;
+            var pf = profitOf(v, n, dsc, ln.cost);
+            if (pf != null) pfBox.appendChild(profitEl(pf, (Number(v) || 0) * n - dsc));
+          }
         };
-        if (!M.transfer) { p.appendChild(withVat); pr.addEventListener('input', upd); upd(); }
+        if (!M.transfer) { add(p, withVat, pfBox); pr.addEventListener('input', upd); qn.addEventListener('input', upd); dc.addEventListener('input', upd); upd(); }
         var ok = el('button', 'btn', L('حفظ', 'Save')), del = el('button', 'btn ghost', L('حذف الصنف', 'Remove the item'));
         ok.addEventListener('click', function () {
           var n = readNum(qn), v = readNum(pr), dsc = readNum(dc);
           if (!(n > 0)) { toast(L('اكتب كمية صحيحة', 'Type a valid quantity')); return; }
+          if (lim != null && n > lim + 1e-9) { toast(noStockMsg(lim), 3500); return; }
           if (v != null && !(v >= 0)) { toast(L('اكتب سعراً صحيحاً', 'Type a valid price')); return; }
           ln.qty = n; ln.price = v; ln.disc = dsc > 0 ? dsc : 0; ln.err = '';
           save(); closeSheet(); draw();
@@ -2163,7 +2264,7 @@
     Promise.all(lists).then(function () {
       applyLocks();
       draw();
-      if (kept) refresh();   // a draft from before: its stock may have changed since
+      if (kept) { refresh(); fillLineCosts(); }   // a draft from before: its stock may have changed since
     });
   }
 
@@ -2396,12 +2497,31 @@
     if (fails) problems.push(L('أصناف لم يقبلها SMACC: ', 'Items SMACC did not accept: ') + fails + L(' (انظر الأسباب في الشاشة)', ' (reasons on the screen)'));
     if (!lines.length) problems.push(L('لا توجد أصناف في SMACC', 'No items in SMACC'));
     if (!fails && lines.length !== dr.lines.length) problems.push(L('عدد الأصناف في SMACC لا يطابق', 'SMACC has a different number of items'));
+    // a seller: SMACC's own stock for each item, as its item window showed it just now
+    if (kind === 'si' && capQty()) dr.lines.forEach(function (ln) { if (overStock(ln)) problems.push(ln.name + ': ' + L('الكمية ', 'quantity ') + qty(ln.qty) + ' · ' + noStockMsg(ln.stock)); });
+    var warn = (head.warn || []).slice();
+    // from a quotation: the invoice takes each item in SMACC's usual unit, the quotation may have used another
+    if (lines.length === dr.lines.length) lines.forEach(function (x, i) {
+      var ln = dr.lines[i];
+      if (ln && ln.qunit && x.unit && ln.code === x.code && ln.qunit !== x.unit) warn.push(ln.name + ': ' + L('الوحدة في عرض السعر «', 'the quotation\'s unit is «') + ln.qunit + L('» وفي الفاتورة «', '», the invoice\'s is «') + x.unit + L('». راجع الكمية.', '». Check the quantity.'));
+    });
     var hc = el('div', 'card');
     head.rows.forEach(function (r) { kv(hc, r[0], r[1] || '—'); });
     add(p, hc);
     if (problems.length) p.appendChild(note('bad', problems.join('\n')));
-    if (head.warn && head.warn.length) p.appendChild(note('warn', head.warn.join('\n')));
-    add(p, el('h2', null, L('الأصناف', 'Items') + ' (' + lines.length + ')'), linesCard(kind, lines), el('h2', null, L('الإجمالي', 'Totals')), totalsCard(kind, tot, lines));
+    if (warn.length) p.appendChild(note('warn', warn.join('\n')));
+    var tcard = totalsCard(kind, tot, lines);
+    if ((kind === 'si' || kind === 'sq') && S.cost !== false && tot.vat != null) {   // profit on SMACC's own figures
+      var cost = 0, miss = 0, byCode = {};
+      dr.lines.forEach(function (ln) { if (ln.cost > 0) byCode[ln.code] = ln.cost; });
+      lines.forEach(function (x) { if (byCode[x.code]) cost += byCode[x.code] * x.qty; else miss++; });
+      var before = (tot.net != null ? tot.net : tot.grand || 0) - tot.vat;
+      if (lines.length && miss < lines.length) {
+        kv(tcard, L('الربح (قبل الضريبة ناقص متوسط التكلفة)', 'Profit (before VAT minus average cost)'), profitEl(before - cost, before, 'b'));
+        if (miss) tcard.appendChild(el('div', 'muted small', L('لم يُحسب ', 'Not counted: ') + miss + L(' صنف بلا تكلفة معروفة', ' item(s) with no known cost')));
+      }
+    }
+    add(p, el('h2', null, L('الأصناف', 'Items') + ' (' + lines.length + ')'), linesCard(kind, lines), el('h2', null, L('الإجمالي', 'Totals')), tcard);
     var row = el('div', 'row2');
     var sv = el('button', 'btn', L('حفظ في SMACC', 'Save in SMACC')), bk = el('button', 'btn ghost', L('رجوع للتعديل', 'Back to edit'));
     if (problems.length) { sv.disabled = true; sv.style.opacity = '.45'; }
