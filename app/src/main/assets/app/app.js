@@ -70,7 +70,26 @@
 
   /* ---------- SMACC calls (one at a time: SMACC answers one request per login at a time) ---------- */
   function AuthError() { this.auth = true; }
-  var chain = Promise.resolve();
+  /* One call at a time, but not first come first served: what the user just tapped goes first; background work
+     (the customer copy, CR numbers, costs in a list, keep-alive) only goes when nothing the user waits for is in
+     line. Before build 12 a tap could wait behind several background calls ("the app lags, sometimes nothing"). */
+  var QF = [], QB = [], qBusy = false;
+  function queue(run, bg) {
+    return new Promise(function (res, rej) {
+      (bg ? QB : QF).push({ run: run, res: res, rej: rej });
+      pump();
+    });
+  }
+  function pump() {
+    if (qBusy) return;
+    var j = QF.shift() || QB.shift();
+    if (!j) return;
+    qBusy = true;
+    var p;
+    try { p = Promise.resolve(j.run()); } catch (e) { p = Promise.reject(e); }
+    // the next call a moment later: a screen's follow-up call (made when this answer arrives) goes before background work
+    p.then(j.res, j.rej).then(function () { qBusy = false; setTimeout(pump, 0); });
+  }
   var JSON_H = { 'Content-Type': 'application/json; charset=utf-8', 'X-Requested-With': 'XMLHttpRequest' };
   /* Signed out, SMACC answers its calls with HTTP 500 "The ConnectionString property has not been initialized"
      (seen 23/11/2026). For any other failure SMACC's own pages ask Login.aspx/CheckLoggedInUserSessionStatus
@@ -91,7 +110,7 @@
       .then(function (j) { return !!j && (j.d === 'true' || j.d === true); }, function () { return false; });
   }
   function smaccMsg(text) { try { return String(JSON.parse(text).Message || '').slice(0, 200); } catch (e) { return ''; } }
-  function post(url, body) {
+  function post(url, body, bg) {   // bg: background work, goes after anything the user waits for
     var run = function () {
       return fetch(url, {
         method: 'POST', credentials: 'include', redirect: 'follow',
@@ -115,14 +134,12 @@
         return d;
       });
     };
-    var p = chain.then(run, run);
-    chain = p.catch(function () {});
-    return p;
+    return queue(run, bg);
   }
-  function ws(fn, body) { return post('/WebServices/CommonWebService.asmx/' + fn, body); }
-  function listCall(url, field, text, size, page) {
+  function ws(fn, body, bg) { return post('/WebServices/CommonWebService.asmx/' + fn, body, bg); }
+  function listCall(url, field, text, size, page, bg) {
     return post(url + '/LoadPageListing', "{ 'CurrentPage' : '" + page + "', 'RecordsPerPage' : '" + size +
-      "' ,'DDLSearchSelectedValue' : '" + field + "', 'SearchText' : '" + q(text) + "' }").then(function (o) {
+      "' ,'DDLSearchSelectedValue' : '" + field + "', 'SearchText' : '" + q(text) + "' }", bg).then(function (o) {
       o = o || {};
       return { rows: Array.isArray(o.pageList) ? o.pageList : [], total: Number(o.totalRecords) || 0 };
     });
@@ -441,7 +458,7 @@
     sr: { url: '/Inventory/SalesReturnPage.aspx', no: 'DocumentNumber', date: 'DocumentDate', who: 'CustomerName', ar: 'مرتجعات المبيعات', en: 'Sales returns', one: ['مرتجع مبيعات', 'Sales return'],
       print: '403004', open: true, ref: 'InvoiceNumber', refKind: 'si', rec: '', det: ['LoadReturnDetails', 'documentNumber'], pay: PAY_R },
     sq: { url: '/Inventory/SalesQuotationPage.aspx', no: 'QuotationNumber', date: 'QuotationDate', who: 'CustomerName', ar: 'عروض الأسعار', en: 'Quotations', one: ['عرض سعر', 'Quotation'],
-      rec: ", 'isProcessTypeCall' : 'false', 'warehouseCode' : '', 'salesmanCode' : '', 'quotationDate' : ''", det: ['LoadQuotationDetails', 'key'], cat: true },
+      print: '403001', rec: ", 'isProcessTypeCall' : 'false', 'warehouseCode' : '', 'salesmanCode' : '', 'quotationDate' : ''", det: ['LoadQuotationDetails', 'key'], cat: true },
     pi: { url: '/Inventory/PurchaseInvoicePage.aspx', no: 'InvoiceNumber', date: 'InvoiceDate', who: 'SupplierName', ar: 'فواتير المشتريات', en: 'Purchase invoices', one: ['فاتورة مشتريات', 'Purchase invoice'],
       open: true, ret: '/Inventory/PurchaseReturnPage.aspx', rec: ", 'invoiceDate' : ''", det: ['LoadInvoiceDetails', 'orderNumber'], pay: PAY_P },
     pr: { url: '/Inventory/PurchaseReturnPage.aspx', no: 'DocumentNumber', date: 'DocumentDate', who: 'SupplierName', ar: 'مرتجعات المشتريات', en: 'Purchase returns', one: ['مرتجع مشتريات', 'Purchase return'],
@@ -641,24 +658,50 @@
     add(box, el('h2', null, L('الإجمالي', 'Totals')), tc);
 
     var btn = function (cls, text, fn) { var b = el('button', 'btn ' + cls, text); b.addEventListener('click', fn); box.appendChild(b); };
-    if (D.print) btn('', L('طباعة / PDF', 'Print / PDF'), function () { printDoc(D.print, no); });
+    if (D.print) printRow(box, kind, no);
     if (D.ret) btn('ghost', L('عمل مرتجع', 'Make a return'), function () { go('new/' + (kind === 'si' ? 'sr' : 'pr') + '/' + encodeURIComponent(no)); });
     if (D.open) btn('ghost', L('تعديل في SMACC', 'Edit in SMACC'), function () { smacc(D.url + '#zod-open=' + encodeURIComponent(no)); });
   }
-  /* Print / PDF: the phone loads SMACC's print in a page the user never sees (SMACC can take up to a
-     minute to draw it), then opens Android's print screen. It reports back through __printState. */
-  var printBusy = 0;
-  window.__printState = function (st) {
+  /* Print and Share PDF: the phone loads SMACC's own print of the document in a page the user never sees, then
+     opens Android's print screen (Print) or makes the PDF itself and opens Android's share list (Share PDF:
+     WhatsApp, email…). It reports back through __printState. The quotation's print is SMACC's report 403001
+     (SalesQuotationPage: printPath 'PrintReport.aspx', printPageID '403001'; record_number =
+     btoa(encodeURIComponent(number)), as SMACC's toolbar TTB.js builds it; checked 01/12/2026). */
+  var printBusy = 0, printBtn = null;
+  function canSharePdf() { try { return !!(APP && typeof APP.sharePdf === 'function'); } catch (e) { return false; } }
+  function printRow(box, kind, no) {
+    var D = DOCS[kind];
+    var pr = el('button', 'btn', L('طباعة', 'Print'));
+    pr.addEventListener('click', function () { printDoc(D.print, no, '', pr); });
+    if (!canSharePdf()) { pr.textContent = L('طباعة / PDF', 'Print / PDF'); box.appendChild(pr); return; }
+    var sh = el('button', 'btn', L('مشاركة PDF', 'Share PDF'));
+    sh.addEventListener('click', function () { printDoc(D.print, no, D.one[0] + ' ' + no, sh); });
+    add(box, add(el('div', 'row2'), pr, sh));
+  }
+  function printDone() {
     printBusy = 0;
+    if (printBtn) { printBtn.disabled = false; printBtn.classList.remove('wait'); if (printBtn.__text) printBtn.textContent = printBtn.__text; }
+    printBtn = null;
+  }
+  window.__printState = function (st) {
+    printDone();
     if (st === 'ready') toast(L('اختر الطابعة أو «حفظ كـ PDF»', 'Pick a printer or "Save as PDF"'));
-    else if (st === 'login') { toast(L('انتهت الجلسة، سجّل الدخول ثم اطبع مرة أخرى', 'Signed out: sign in, then print again'), 5000); showLogin(); }
+    else if (st === 'pdf') { /* Android's share list is open */ }
+    else if (st === 'pdfprint') toast(L('تعذر إنشاء الملف مباشرة: اختر «حفظ كـ PDF» ثم شاركه', 'Could not make the file directly: pick "Save as PDF", then share it'), 6000);
+    else if (st === 'login') { toast(L('انتهت الجلسة، سجّل الدخول ثم حاول مرة أخرى', 'Signed out: sign in, then try again'), 5000); showLogin(); }
     else toast(L('لم تجهز الطباعة من SMACC، حاول مرة أخرى', 'SMACC did not finish the print, try again'), 5000);
   };
-  function printDoc(pageId, no) {
-    var path = '/Inventory/PrintReport.aspx?page_id=' + pageId + '&record_number=' + encodeURIComponent(btoa(no));
+  function printDoc(pageId, no, pdfName, btn) {   // pdfName: share the PDF (file name) instead of printing
+    var path = '/Inventory/PrintReport.aspx?page_id=' + pageId + '&record_number=' + encodeURIComponent(btoa(encodeURIComponent(no)));
     if (APP && typeof APP.printPage === 'function') {
-      if (printBusy && Date.now() - printBusy < 120000) { toast(L('الطباعة قيد التجهيز… قد تأخذ حتى دقيقة', 'Still preparing the print… up to a minute'), 4000); return; }
-      try { APP.printPage(path); printBusy = Date.now(); toast(L('جارٍ تجهيز الطباعة… قد تأخذ حتى دقيقة', 'Preparing the print… up to a minute'), 8000); return; } catch (e) { /* older app: SMACC's page */ }
+      if (printBusy && Date.now() - printBusy < 120000) { toast(L('جارٍ التجهيز… انتظر قليلاً', 'Still getting it ready… a moment'), 3000); return; }
+      try {
+        if (pdfName) APP.sharePdf(path, pdfName); else APP.printPage(path);
+        var my = printBusy = Date.now();
+        setTimeout(function () { if (printBusy === my) printDone(); }, 125000);   // no answer from the phone: the button works again
+        if (btn) { printBtn = btn; btn.__text = btn.textContent; btn.textContent = L('جارٍ التجهيز…', 'Getting it ready…'); btn.disabled = true; btn.classList.add('wait'); }
+        return;
+      } catch (e) { /* older app: SMACC's page */ }
     }
     smacc(path);
   }
@@ -786,7 +829,8 @@
   var CX = null, CBM = null, cxBusy = false, tailAt = 0;
   var userAt = Date.now();
   ['touchstart', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { userAt = Date.now(); }, { capture: true, passive: true }); });
-  function idle() { return !document.hidden && Date.now() - userAt > 2500 && !(mk && mk.F.saving) && !document.body.classList.contains('login'); }
+  // background work only after 6 s without a touch (2.5 s before build 12: it started while people were still reading and tapping)
+  function idle() { return !document.hidden && Date.now() - userAt > 6000 && !(mk && mk.F.saving) && !document.body.classList.contains('login'); }
   function digitsOf(s) { return latin(s).replace(/\D/g, ''); }
   function junk(d) { var seen = {}, n = 0; for (var i = 0; i < d.length; i++) if (!seen[d[i]]) { seen[d[i]] = 1; n++; } return n <= 2; }
   /* SMACC keeps mobiles as "966-0501234567": the same mobile is 0501234567, 501234567 or 00966501234567 */
@@ -821,15 +865,44 @@
     r.nd = (latin(r.n).match(/\d{7,}/g) || []).join(' ');   // a mobile written in the name
     return r;
   }
-  function cxLoad() {   // the copy kept on this phone (null = none yet)
+  /* Making the kept copy ready (about 14,500 customers) takes the phone half a second or more. cxWarm does it a
+     little at a time between frames, so the screen never stops for it; cxLoad finishes it at once only when a
+     search needs it before that. */
+  var cxPend = null;   // { l: lines of the kept copy, i: how many are rows already }
+  function cxRead() {   // the kept copy read (not yet made into rows); false = none yet
     if (!CBM) { try { CBM = JSON.parse(localStorage.getItem(CBM_KEY) || '{}') || {}; } catch (e) { CBM = {}; } }
-    if (CX) return CX;
+    if (CX) return true;
     var st = null;
     try { st = JSON.parse(localStorage.getItem(CIDX_KEY) || 'null'); } catch (e) { st = null; }
-    if (!st || st.v !== 1) return null;
+    if (!st || st.v !== 1) return false;
     CX = { t: st.t || 0, total: st.total || 0, done: !!st.done, page: st.page || 0, size: st.size || 500, rows: [], at: {} };
-    cxPut(String(st.data || '').split('\x1e').filter(Boolean).map(function (l) { return l.split('\x1f'); }));
+    cxPend = { l: String(st.data || '').split('\x1e'), i: 0 };
+    return true;
+  }
+  function cxRows(P, n) {   // the next n lines of the kept copy into rows
+    var end = Math.min(P.l.length, P.i + n);
+    cxPut(P.l.slice(P.i, end).filter(Boolean).map(function (l) { return l.split('\x1f'); }));
+    P.i = end;
+    if (P.i >= P.l.length && cxPend === P) cxPend = null;
+  }
+  function cxLoad() {   // the copy kept on this phone (null = none yet)
+    if (!cxRead()) return null;
+    if (cxPend) cxRows(cxPend, cxPend.l.length);
     return CX;
+  }
+  var cxWarming = false;
+  function cxWarm() {
+    if (cxWarming || !cxRead() || !cxPend) return;
+    cxWarming = true;
+    var ric = window.requestIdleCallback || function (fn) { return setTimeout(function () { fn({ timeRemaining: function () { return 8; } }); }, 30); };
+    (function step(dl) {
+      var P = cxPend;
+      if (P) {
+        var end = Date.now() + Math.max(3, Math.min(10, dl.timeRemaining()));
+        while (cxPend === P && Date.now() < end) cxRows(P, 150);
+      }
+      if (cxPend) ric(step, { timeout: 2000 }); else cxWarming = false;
+    })({ timeRemaining: function () { return 6; } });
   }
   function cxPut(list) {
     list.forEach(function (f) {
@@ -838,24 +911,32 @@
       if (CX.at[f[0]] !== undefined) CX.rows[CX.at[f[0]]] = r; else { CX.at[f[0]] = CX.rows.length; CX.rows.push(r); }
     });
   }
-  function cxSave() {
-    if (!CX) return;
-    var data = CX.rows.map(function (r) { return [r.c, r.n, r.p1, r.p2, r.v, r.r, r.s ? '1' : ''].join('\x1f'); }).join('\x1e');
-    try { localStorage.setItem(CIDX_KEY, JSON.stringify({ v: 1, t: CX.t, total: CX.total, done: CX.done, page: CX.page, size: CX.size, data: data })); } catch (e) { /* phone storage full: kept for this run */ }
+  /* Writing the kept copy (about 1 MB) stops the screen for a moment: it is written a few seconds later, while
+     nobody touches the screen, and at once when the app goes behind another one. */
+  var cxSaveT = 0, cxDirty = false, cbmDirty = false;
+  function cxSave() { if (CX) { cxDirty = true; cxSaveLater(5000); } }
+  function crKeep() { if (CBM) { cbmDirty = true; cxSaveLater(5000); } }
+  function cxSaveLater(ms) { if (!cxSaveT) cxSaveT = setTimeout(function () { cxSaveT = 0; cxFlush(false); }, ms); }
+  function cxFlush(now) {
+    if (!now && !document.hidden && Date.now() - userAt < 4000) { cxSaveLater(4000); return; }
+    clearTimeout(cxSaveT); cxSaveT = 0;
+    if (cbmDirty && CBM) { cbmDirty = false; try { localStorage.setItem(CBM_KEY, JSON.stringify(CBM)); } catch (x) { /* ignore */ } }
+    if (cxDirty && CX && !cxPend) {
+      cxDirty = false;
+      var data = CX.rows.map(function (r) { return [r.c, r.n, r.p1, r.p2, r.v, r.r, r.s ? '1' : ''].join('\x1f'); }).join('\x1e');
+      try { localStorage.setItem(CIDX_KEY, JSON.stringify({ v: 1, t: CX.t, total: CX.total, done: CX.done, page: CX.page, size: CX.size, data: data })); } catch (e) { /* phone storage full: kept for this run */ }
+    }
   }
   /* a customer record SMACC sent (CustomersPage LoadRec): its ZATCA buyer ID (most CR numbers are there) and
      its name / mobiles / VAT if they changed */
   function cxLearn(rec) {
     var code = cxClean(rec && rec.CustomerCode);
     if (!code) return;
-    cxLoad();
+    cxRead();   // not cxLoad: opening a customer must not wait for the whole copy to be made ready
     var t = String(rec.OtherBuyerID == null ? '' : rec.OtherBuyerID).trim().toUpperCase(), v = cxClean(rec.BuyerIDValue);
     var e = !t || t === '0' || !v ? ['', ''] : [t, v];   // ['', ''] = card read, no buyer ID
-    if (JSON.stringify(CBM[code] || null) !== JSON.stringify(e)) {
-      CBM[code] = e;
-      try { localStorage.setItem(CBM_KEY, JSON.stringify(CBM)); } catch (x) { /* ignore */ }
-    }
-    if (CX) { cxPut([cxCompact(rec)]); cxSave(); }
+    if (JSON.stringify(CBM[code] || null) !== JSON.stringify(e)) { CBM[code] = e; crKeep(); }
+    if (CX && !cxPend) { cxPut([cxCompact(rec)]); cxSave(); }
   }
   /* CR numbers: SMACC's list has them for very few customers; most are only on the customer's card (LoadRec:
      OtherBuyerID 'CRN' + BuyerIDValue). While the app is idle, the cards of customers with a VAT number are read
@@ -869,17 +950,17 @@
     c.rows.forEach(function (r) { if (r.v) { b++; if (CBM[r.c]) a++; } });
     return [a, b];
   }
-  function crKeep() { try { localStorage.setItem(CBM_KEY, JSON.stringify(CBM)); } catch (x) { /* ignore */ } }
   function crStep() {
     crT = 0;
     if (crBusy || document.body.classList.contains('login')) return;
+    if (cxPend) { cxWarm(); crLater(3000); return; }   // the kept copy is being made ready
     var c = cxLoad();
     if (!c || !c.done) { crLater(60000); return; }
     if (!idle() || cxBusy) { crLater(4000); return; }
     var r = crNext(c);
     if (!r) { crKeep(); return; }   // all read
     crBusy = true;
-    post(CUST + '/LoadRec', "{ 'key' : '" + q(r.c) + "'}").then(function (o) {
+    post(CUST + '/LoadRec', "{ 'key' : '" + q(r.c) + "'}", true).then(function (o) {
       crBusy = false; crFail = 0;
       o = (Array.isArray(o) ? o[0] : o) || {};
       var t = String(o.OtherBuyerID == null ? '' : o.OtherBuyerID).trim().toUpperCase(), v = cxClean(o.BuyerIDValue);
@@ -887,7 +968,7 @@
       CBM[r.c] = e;
       r.bt = e[0]; r.b = e[1]; r.rd = digitsOf(r.r) + ' ' + digitsOf(r.b);
       if (++crN % 25 === 0) crKeep();
-      crLater(400);
+      crLater(Date.now() - userAt > 30000 ? 400 : 1500);   // fast only when the app has been left alone
     }, function (e) {
       crBusy = false;
       crKeep();
@@ -895,19 +976,21 @@
       crLater(Math.min(600000, 30000 * ++crFail));
     });
   }
-  document.addEventListener('visibilitychange', function () { if (document.hidden && crN) crKeep(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) cxFlush(true); });
   var cxT = 0;
   function cxLater(ms) { clearTimeout(cxT); cxT = setTimeout(function () { cxT = 0; cxStep(); }, ms); }
   function cxStep() {   // one page of SMACC's customer list, while the app is idle
     if (cxBusy || document.body.classList.contains('login')) return;
+    if (cxPend) { cxWarm(); cxLater(3000); return; }   // the kept copy is being made ready
     var c = cxLoad();
-    if (!c) c = CX = { t: 0, total: 0, done: false, page: 0, size: 500, rows: [], at: {} };
+    if (!c) c = CX = { t: 0, total: 0, done: false, page: 0, size: 200, rows: [], at: {} };
     if (c.done && Date.now() - c.t > 7 * 864e5) { c.done = false; c.page = 0; }   // weekly: all again (the old copy is used meanwhile)
     if (c.done) { cxTail(false); return; }
     if (!idle()) { cxLater(3000); return; }
+    if (!c.page) c.size = 200;   // a new run: 200 a call (500 held SMACC for seconds; a tap had to wait for it)
     cxBusy = true;
     var p = c.page + 1;
-    listCall(CUST, '0', '', c.size, p).then(function (x) {
+    listCall(CUST, '0', '', c.size, p, true).then(function (x) {
       cxBusy = false;
       c.total = x.total;
       cxPut(x.rows.map(cxCompact));
@@ -922,14 +1005,14 @@
     if (!force && Date.now() - tailAt < 60000) return Promise.resolve();
     tailAt = Date.now();
     cxBusy = true;
-    return listCall(CUST, '0', '', 1, 1).then(function (r) {
+    return listCall(CUST, '0', '', 1, 1, true).then(function (r) {
       if (r.total <= CX.total) { CX.total = r.total; return null; }
       var size = 100, from = Math.floor(CX.total / size) + 1, to = Math.ceil(r.total / size);
       if (to - from > 10) { CX.done = false; CX.page = 0; return null; }
       var p = from;
       return (function next() {
         if (p > to) { CX.total = r.total; cxSave(); return null; }
-        return listCall(CUST, '0', '', size, p++).then(function (x) { cxPut(x.rows.map(cxCompact)); return next(); });
+        return listCall(CUST, '0', '', size, p++, true).then(function (x) { cxPut(x.rows.map(cxCompact)); return next(); });
       })();
     }).catch(function () { /* next time */ }).then(function () { cxBusy = false; });
   }
@@ -1440,7 +1523,7 @@
     if (!LISTS[tbl]) {   // the copy kept on the phone at once (screens draw without waiting), SMACC's own list behind it
       var key = 'zodapp|list|' + tbl, kept = null;
       try { kept = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { kept = null; }
-      var fresh = ws('AutoCompleteSearchCodeName', "{'table':'" + tbl + "','key':'','isExact':'False','subSupport':'" + sub + "','optionalParam':''}").then(function (d) {
+      var fresh = ws('AutoCompleteSearchCodeName', "{'table':'" + tbl + "','key':'','isExact':'False','subSupport':'" + sub + "','optionalParam':''}", !!(kept && kept.length)).then(function (d) {
         var a = (Array.isArray(d) ? d : []).map(function (s) { var x = String(s).split('<-|->'); return { code: String(x[0] || '').trim(), name: String(x[1] || '').trim() }; })
           .filter(function (x) { return x.code; });
         if (a.length) { try { localStorage.setItem(key, JSON.stringify(a)); } catch (e) { /* ignore */ } }
@@ -1505,8 +1588,7 @@
         });
       });
     };
-    permsBusy = chain.then(run, run).catch(function () { return false; }).then(function (x) { permsBusy = null; return x; });
-    chain = permsBusy.catch(function () {});
+    permsBusy = queue(run, !force).catch(function () { return false; }).then(function (x) { permsBusy = null; return x; });
     return permsBusy;
   }
   function newUser(user) {   // another login on this phone: what the last one could do no longer counts
@@ -1564,6 +1646,7 @@
   }
   function homeBg() {   // after the home screen loaded (signed in): permissions, the customer list, the invoice page
     loadPerms(false).then(function (changed) { if (changed && route()[0] === 'home' && !document.body.classList.contains('sheet')) render(); });
+    setTimeout(cxWarm, 1500);
     if (!cxT && !cxBusy) cxLater(6000);
     if (!crT && !crBusy) crLater(8000);
     setTimeout(warmSi, 3500);
@@ -1649,7 +1732,7 @@
   function costOf(code) {   // average cost (SMACC's item card units call, as its item card loads it)
     var c = COSTS[code];
     if (c && Date.now() - c.t < 30 * 60000) return Promise.resolve(c.v);
-    return ws('SelectItemCardUnitString', "{ 'itemCode' : '" + q(code) + "','unitType' : '1' }").then(function (o) {
+    return ws('SelectItemCardUnitString', "{ 'itemCode' : '" + q(code) + "','unitType' : '1' }", true).then(function (o) {
       var u = table(o)[0] || {}, v = Number(u.AverageCost) || Number(u.CostPrice) || 0;
       COSTS[code] = { t: Date.now(), v: v };
       return v;
@@ -2378,7 +2461,7 @@
     var warn = String(r.notes || '').split('\n').filter(function (t) { return t && !/تم الحفظ|بنجاح|success/i.test(t); }).join('\n');
     if (warn) p.appendChild(note('warn', warn));
     if (r.offline) p.appendChild(note('warn', L('حفظه SMACC بدون إرسال فوري للهيئة', 'SMACC saved it without sending it to ZATCA right away')));
-    if (D.print && no) { var pb = el('button', 'btn', L('طباعة / PDF', 'Print / PDF')); pb.addEventListener('click', function () { printDoc(D.print, no); }); p.appendChild(pb); }
+    if (D.print && no) printRow(p, kind, no);
     if (kind === 'st' && dr && dr.fromInv) p.appendChild(btnOf('', L('رجوع للفاتورة', 'Back to the invoice'), leave(function () { go('new/si'); })));
     if (no) { var ob = el('button', 'btn ghost', L('فتح المستند', 'Open it')); ob.addEventListener('click', leave(function () { go('doc/' + kind + '/' + encodeURIComponent(no)); })); p.appendChild(ob); }
     var nb = el('button', 'btn ghost', L('مستند جديد', 'New one'));
@@ -3427,7 +3510,7 @@
   var lastPing = Date.now();
   function ping() {
     lastPing = Date.now();
-    post('/Webservices/CommonWebService.asmx/GetSmaccDate', '').catch(function (e) {
+    post('/Webservices/CommonWebService.asmx/GetSmaccDate', '', true).catch(function (e) {
       // signed out (SMACC's time-out, or a login elsewhere): straight to sign-in, which signs in by itself
       // when that is on; the draft being made is kept and the same screen comes back after
       if (e && e.auth && !document.body.classList.contains('login') && !(mk && mk.F.saving)) showLogin();

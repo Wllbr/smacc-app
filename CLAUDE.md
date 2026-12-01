@@ -131,6 +131,34 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
   counting?"): the same barcode box (`barcodeBox`) in the Items screen's item window (`itemSheet`), and an unknown
   scanned barcode there waits for the next item picked ("ربط" links it; no quantity involved). Links made there
   have `cnt: ''`; the Items screen shows links waiting / not saved / saved in the last 12 h.
+- Build 12 (2026-12-01, owner: "the app lags and doesn't work sometimes … just clicking or scrolling makes it
+  lag; there is no print option for quotations; also add a share button to share the PDF instantly"):
+  - **Request line** (`queue`/`pump` in app.js): still one SMACC call at a time, but calls the user waits for go
+    first; background calls (`post(..., bg=true)`: customer copy pages + tail, CR reader LoadRec, list costs,
+    `codeList` refresh behind a kept copy, keep-alive ping, permissions read) only when nothing else waits. Before,
+    one FIFO `chain`: a tap could wait behind several background calls.
+  - Background work starts after 6 s without a touch (was 2.5 s); CR reader one card per 0.4 s only after 30 s
+    untouched, else 1.5 s; customer list pages of 200 (was 500) for a new run.
+  - Customer copy (`zodapp|cidx`, ~1 MB): written at most every few seconds and only while the screen is not
+    touched (`cxFlush`; at once when the app goes behind), read into rows in small steps between frames
+    (`cxWarm` with requestIdleCallback; `cxLoad` finishes at once only if a search needs it first). Before, every
+    opened customer rewrote the whole copy, and the first load did ~14,500 rows in one go. Mock with 15,000
+    rows: no task over 50 ms.
+  - Print page (MainActivity `printHidden`): removed when Android's print screen closes (`PdfWriter.Finishing`)
+    or the PDF is written; it used to stay drawn behind the app until the next print.
+  - CSS: `touch-action: manipulation`, `content-visibility: auto` on list rows, `overscroll-behavior: contain`.
+  - **Quotation print**: SMACC's SalesQuotationPage sets `printPath: 'PrintReport.aspx', printPageID: '403001'`;
+    TTB.js opens `PrintReport.aspx?page_id=<id>&record_number=` + `btoa(encodeURIComponent(primary key))` (no
+    date filter for quotations; read 01/12/2026). The app now builds every print address that way.
+  - **Share PDF** (`ZodAndroid.sharePdf(path, name)`): same hidden print page, then `android/print/PdfWriter.java`
+    writes the WebView's PrintDocumentAdapter straight to `cache/pdf/<name>.pdf` (A4; the class is in package
+    android.print because the callbacks' constructors are not public) and opens the share list through a
+    FileProvider (`<package>.files`, `res/xml/shared_files.xml`). If the phone refuses, Android's print screen
+    opens instead (`__printState('pdfprint')`). A PDF made in the last 3 minutes is shared again at once; files
+    older than 2 days are deleted.
+  - Not measured on the phone yet (it was not connected); the hidden sales-invoice page kept ready
+    (`warmSi`) runs on the same thread as the app's screen and is the next suspect if it still lags
+    (Settings → "Keep the invoice page ready" turns it off).
 - Still opening SMACC's own web screen: editing a saved document, and the login page only for an SMS
   code / picture code.
 - `extension/` + `android-js/` + `tools/build_bundle.py`: the Chrome extension bundled into

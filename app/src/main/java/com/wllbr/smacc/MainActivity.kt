@@ -459,7 +459,25 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun printPage(path: String) {
             runOnUiThread {
-                if (webs.contains(w) && isApp(w.url) && path.startsWith("/Inventory/PrintReport.aspx?")) printHidden(originOf(w.url) + path, w)
+                if (webs.contains(w) && isApp(w.url) && path.startsWith("/Inventory/PrintReport.aspx?")) printHidden(originOf(w.url) + path, w, null)
+            }
+        }
+
+        /** The same print made into a PDF file and handed to Android's share list (WhatsApp, email…). */
+        @JavascriptInterface
+        fun sharePdf(path: String, name: String) {
+            runOnUiThread {
+                if (!webs.contains(w) || !isApp(w.url) || !path.startsWith("/Inventory/PrintReport.aspx?")) return@runOnUiThread
+                val url = originOf(w.url) + path
+                val kept = pdfKept[url]
+                if (kept != null && kept.second > System.currentTimeMillis() - 3 * 60_000 && kept.first.length() > 0) {
+                    // made in the last 3 minutes (sharing it again, to someone else): at once. Not longer: the
+                    // document may have been changed in SMACC since.
+                    w.evaluateJavascript("window.__printState&&window.__printState('pdf')", null)
+                    shareFile(kept.first)
+                    return@runOnUiThread
+                }
+                printHidden(url, w, name)
             }
         }
 
@@ -575,18 +593,44 @@ class MainActivity : AppCompatActivity() {
 
     /** A print page in a WebView the user never sees: added under the app's screen (covered by it, so
      *  Android runs its callbacks), printed when the page calls print() itself or once SMACC has drawn the
-     *  report (#HdivMain). The app is told how it went through window.__printState. Kept in printView until
-     *  the next print (a printing WebView must stay alive). */
+     *  report (#HdivMain). The app is told how it went through window.__printState. Removed once Android's
+     *  print screen is closed or the PDF is written (before build 12 it stayed, drawn behind the app, until
+     *  the next print). pdfName: write a PDF and open the share list instead of the print screen. */
     private var printView: WebView? = null
     private val main = Handler(Looper.getMainLooper())
+    private val pdfKept = HashMap<String, Pair<java.io.File, Long>>()   // print address → PDF made, when
 
     private fun dropPrintView() {
         printView?.let { stack.removeView(it); it.destroy() }
         printView = null
     }
 
+    private fun pdfDir(): java.io.File {
+        val d = java.io.File(cacheDir, "pdf")
+        d.mkdirs()
+        val old = System.currentTimeMillis() - 2 * 24 * 3600_000L   // PDFs shared before stay two days, then go
+        d.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
+        return d
+    }
+
+    private fun shareFile(f: java.io.File) {
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TITLE, f.nameWithoutExtension)
+                clipData = android.content.ClipData.newRawUri(f.name, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, f.nameWithoutExtension).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (e: Exception) {
+            toast(getString(R.string.cant_open))
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
-    private fun printHidden(url: String, from: WebView) {
+    private fun printHidden(url: String, from: WebView, pdfName: String?) {
         dropPrintView()
         val v = WebView(this)
         printView = v
@@ -596,13 +640,36 @@ class MainActivity : AppCompatActivity() {
         val started = System.currentTimeMillis()
         var done = false
         fun tell(state: String) { if (webs.contains(from)) from.evaluateJavascript("window.__printState&&window.__printState('$state')", null) }
+        val dropLater = Runnable { main.post { if (printView === v) dropPrintView() } }
+        fun printScreen(state: String) {
+            tell(state)
+            val pm = getSystemService(PRINT_SERVICE) as PrintManager
+            val name = (pdfName ?: v.title?.takeIf { it.isNotBlank() && !it.startsWith("http") } ?: "SMACC").take(60)
+            try {
+                pm.print(name, android.print.PdfWriter.Finishing(v.createPrintDocumentAdapter(name), dropLater), PrintAttributes.Builder().build())
+            } catch (e: Exception) { dropPrintView() }
+        }
         val go = Runnable {
             if (done || printView !== v) return@Runnable
             done = true
-            tell("ready")
-            val pm = getSystemService(PRINT_SERVICE) as PrintManager
-            val name = (v.title?.takeIf { it.isNotBlank() && !it.startsWith("http") } ?: "SMACC").take(60)
-            pm.print(name, v.createPrintDocumentAdapter(name), PrintAttributes.Builder().build())
+            if (pdfName == null) { printScreen("ready"); return@Runnable }
+            val safe = pdfName.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), "_").trim().take(80).ifEmpty { "SMACC" }
+            val f = java.io.File(pdfDir(), "$safe.pdf")
+            val made = { ok: Boolean ->
+                main.post {
+                    if (printView !== v) return@post
+                    if (ok) {
+                        pdfKept[url] = f to System.currentTimeMillis()
+                        tell("pdf")
+                        dropPrintView()
+                        shareFile(f)
+                    } else printScreen("pdfprint")   // this phone would not write the PDF directly: Android's print screen
+                }
+                Unit
+            }
+            try {
+                android.print.PdfWriter.write(v.createPrintDocumentAdapter(safe), f) { ok -> made(ok) }
+            } catch (t: Throwable) { made(false) }
         }
         v.addJavascriptInterface(PrintHook { main.postDelayed(go, 700) }, "ZodPrint")
         if (docStart) WebViewCompat.addDocumentStartJavaScript(v, "window.print=function(){try{ZodPrint.print()}catch(e){}};", setOf(ORIGIN_RULE))

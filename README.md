@@ -9,8 +9,9 @@ The app opens on its own screens (`app/src/main/assets/app/`): sign-in, home wit
 invoices, returns, quotations, purchases, stock transfers, items (price, cost, stock per branch), customers,
 a sales report and settings (language, colour, dark mode, text size, automatic sign-in). Tapping a document
 opens it in the app: header, every item line, discount, VAT and totals; returns link to their invoice.
-Print / PDF loads SMACC's own print of the document out of sight (it can take up to a minute) and then
-opens Android's print screen (print or Save as PDF).
+Print loads SMACC's own print of the document out of sight and then opens Android's print screen (print or
+Save as PDF). Share PDF (build 12) makes the PDF from that same print and opens Android's share list
+(WhatsApp, email…). Sales invoices, sales returns and quotations have both.
 
 **New documents in the app:** sales invoice, quotation, purchase invoice, stock transfer, sales return and
 purchase return. You pick the customer / supplier, branch, salesperson, payment and items on the app's

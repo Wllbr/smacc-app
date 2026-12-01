@@ -185,6 +185,11 @@ body.login #tabs { display: none; }
 .bcrow input { flex: 1; min-width: 0; height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; padding: 0 12px; font-size: 16px; outline: none; }
 .bcrow input:focus { border-color: var(--acc); }
 .bcrow .chip { height: 46px; }
+/* build 12: smoother taps and scrolling */
+html { touch-action: manipulation; }   /* no wait for a double tap */
+#view, #sheet-body { overscroll-behavior: contain; }
+#view .card.tap, .lines .line.tap { content-visibility: auto; contain-intrinsic-size: auto 76px; }   /* long lists: rows off screen are not drawn */
+.btn.wait { opacity: .65; }
 .linkish { display: block; padding: 6px 0 0; background: none; border: 0; color: var(--acc); text-decoration: underline; text-align: start; font-size: .88em; }
 .bchave { margin-top: 8px; line-height: 1.8; }
 #sheet h4 { margin: 16px 2px 4px; font-size: 1em; }
