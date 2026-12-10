@@ -3061,6 +3061,10 @@
     try { localStorage.removeItem('zodapp|count|' + id); localStorage.setItem(CNT_LIST, JSON.stringify(cntIds().filter(function (x) { return x !== id; }))); } catch (e) { /* ignore */ }
   }
   function cntFind(c, code) { for (var i = 0; i < c.items.length; i++) if (c.items[i].code === code) return c.items[i]; return null; }
+  // who counted (owner, 10/12/2026: "each [phone] can do its own adjustment ... we need to know who did it"):
+  // the name typed when the count starts, else the SMACC login it was started with; SMACC itself records the
+  // login that saves the adjustment (EnteredBy), and the name goes into the adjustment's reference
+  function cntWho(c) { return String(c.by || '').trim() || (c.user ? L('دخول ', 'login ') + c.user : ''); }
   function diffOf(it) { return it.sys == null ? null : Math.round((it.counted - it.sys) * 1000) / 1000; }
   function valOf(it) { var d = diffOf(it); return d == null || it.cost == null ? null : Math.round(d * it.cost * 100) / 100; }
   function cntFacts(c, x) {   // SMACC's quantity in hand in the count's branch and the average cost, once per item
@@ -3092,7 +3096,7 @@
       var card = el('button', 'card tap');
       card.style.cssText = 'display:block;width:100%;text-align:start';
       add(card, add(el('div', 'row'), el('div', 'grow', c.name), el('span', 'pill', c.whName || c.wh)),
-        add(el('div', 'row muted small wrap'), ltr(dmy(new Date(c.created))), el('span', 'grow'),
+        add(el('div', 'row muted small wrap'), ltr(dmy(new Date(c.created))), cntWho(c) ? el('span', null, ' · ' + cntWho(c)) : null, el('span', 'grow'),
           el('span', null, qty(c.items.length) + L(' صنف', ' items') + (d ? ' · ' + d + L(' فرق', ' differences') : '')),
           c.sent.length ? el('span', 'pill ok', L('تسويات: ', 'Adjustments: ') + c.sent.length) : null));
       card.addEventListener('click', function () { go('inv/c/' + id); });
@@ -3102,21 +3106,26 @@
     if (can('stockadjustmentpage')) add(view, btnOf('ghost', L('تسويات المخزون في SMACC', 'Stock adjustments in SMACC'), function () { go('adj'); }));
     if (can('itemcardopeningstockpage')) add(view, btnOf('ghost', L('مخزون أول المدة', 'Opening stock'), function () { go('new/os'); }));
     add(view, el('h2', null, L('طريقة الجرد', 'How to count')), el('div', 'card small muted pre', L(
-      '• اختر الفرع، ثم امسح الباركود بالكاميرا أو بقارئ الباركود، أو اكتب الرمز واضغط إدخال.\n• الوضع السريع: كل مسح يضيف 1 بدون نافذة، مناسب للعد قطعة قطعة.\n• صنف بلا باركود: ابحث عنه بالاسم، ثم امسح باركوده في خانة «باركود الصنف» ليُضاف إلى الصنف في SMACC. أو امسح الباركود أولاً ثم اختر الصنف بالاسم.\n• الجرد الأعمى يخفي كمية SMACC أثناء العد.\n• «الفروقات» تقارن العدد بكمية SMACC وتحسب قيمة العجز والزيادة بمتوسط التكلفة، ويمكن تصديرها إلى Excel.\n• أرسل الفروقات إلى SMACC كتسوية مخزون بعد العد مباشرة، قبل أي بيع أو تحويل في الفرع.\n• يبقى الجرد على هذا الجوال حتى تحذفه.',
-      '• Pick the branch, then scan barcodes with the camera or a barcode reader, or type the code and press Enter.\n• Quick mode: each scan adds 1 with no window, for counting piece by piece.\n• An item with no barcode: find it by name, then scan its barcode in the "Item barcode" box to add it to the item in SMACC. Or scan the barcode first, then pick the item by name.\n• A blind count hides SMACC\'s quantity while counting.\n• "Differences" compares the count with SMACC\'s quantity and values shortages and surpluses at average cost; export it to Excel.\n• Send the differences to SMACC as a stock adjustment straight after counting, before any sale or transfer in the branch.\n• A count stays on this phone until you delete it.')));
+      '• اختر الفرع، ثم امسح الباركود بالكاميرا أو بقارئ الباركود، أو اكتب الرمز واضغط إدخال.\n• الوضع السريع: كل مسح يضيف 1 بدون نافذة، مناسب للعد قطعة قطعة.\n• صنف بلا باركود: ابحث عنه بالاسم، ثم امسح باركوده في خانة «باركود الصنف» ليُضاف إلى الصنف في SMACC. أو امسح الباركود أولاً ثم اختر الصنف بالاسم.\n• الجرد الأعمى يخفي كمية SMACC أثناء العد.\n• «الفروقات» تقارن العدد بكمية SMACC وتحسب قيمة العجز والزيادة بمتوسط التكلفة، ويمكن تصديرها إلى Excel.\n• عدة جوالات: لكل جوال حساب دخوله وجرده وتسويته. اسم من يعدّ يُكتب عند بدء الجرد، ويظهر في الجرد وملف Excel وفي رقم مرجع التسوية، ويسجّل SMACC الحساب الذي حفظ التسوية.\n• عُدّ الصنف كله (كل أماكنه) في جوال واحد: التسوية تضع كمية الصنف، فتسوية جوال آخر لنفس الصنف تحل محل الأولى ولا تُضاف إليها.\n• أرسل الفروقات إلى SMACC كتسوية مخزون بعد العد مباشرة، قبل أي بيع أو تحويل في الفرع.\n• يبقى الجرد على هذا الجوال حتى تحذفه.',
+      '• Pick the branch, then scan barcodes with the camera or a barcode reader, or type the code and press Enter.\n• Quick mode: each scan adds 1 with no window, for counting piece by piece.\n• An item with no barcode: find it by name, then scan its barcode in the "Item barcode" box to add it to the item in SMACC. Or scan the barcode first, then pick the item by name.\n• A blind count hides SMACC\'s quantity while counting.\n• "Differences" compares the count with SMACC\'s quantity and values shortages and surpluses at average cost; export it to Excel.\n• Several phones: each phone has its own login, count and adjustment. The name of the person counting is typed when the count starts and shows on the count, in the Excel file and in the adjustment\'s reference; SMACC records the login that saved the adjustment.\n• Count all of an item (every place it is in) on one phone: an adjustment sets the item\'s quantity, so another phone\'s adjustment of the same item replaces the first instead of adding to it.\n• Send the differences to SMACC as a stock adjustment straight after counting, before any sale or transfer in the branch.\n• A count stays on this phone until you delete it.')));
   }
   function newCountSheet() {
     openSheet(function (p) {
       var name = el('input'); name.value = L('جرد ', 'Count ') + dmy(new Date());
+      var by = el('input'); by.placeholder = L('اسم من يعدّ', 'Name of the person counting');
+      try { by.value = localStorage.getItem('zodapp|counter') || ''; } catch (e) { by.value = ''; }
       var blind = false, bsw = el('button', 'sw');
       bsw.addEventListener('click', function () { blind = !blind; bsw.classList.toggle('on', blind); });
       var whBox = el('div'), pick = { wh: '', whName: '' };
       whBox.appendChild(spinner());
-      add(p, el('h3', null, L('جرد جديد', 'New count')), field(L('اسم الجرد', 'Name'), name), whBox,
+      add(p, el('h3', null, L('جرد جديد', 'New count')), field(L('اسم الجرد', 'Name'), name), field(L('العادّ', 'Counted by'), by), whBox,
         add(el('div', 'set'), add(el('div', 'grow'), el('div', null, L('جرد أعمى', 'Blind count')), el('div', 'muted small', L('لا تظهر كمية SMACC أثناء العد', 'SMACC\'s quantity is hidden while counting'))), bsw),
         btnOf('', L('بدء الجرد', 'Start counting'), function () {
           if (!pick.wh) { toast(L('اختر الفرع', 'Choose the branch')); return; }
-          var c = { id: Date.now().toString(36), name: name.value.trim() || L('جرد', 'Count'), wh: pick.wh, whName: pick.whName, blind: blind, quick: false, created: Date.now(), items: [], sent: [] };
+          var who = by.value.replace(/\s+/g, ' ').trim(), user = '';
+          if (!who) { toast(L('اكتب اسم من يعدّ', 'Type the name of the person counting')); by.focus(); return; }
+          try { user = localStorage.getItem('zodapp|user') || ''; localStorage.setItem('zodapp|counter', who); } catch (e) { /* ignore */ }
+          var c = { id: Date.now().toString(36), name: name.value.trim() || L('جرد', 'Count'), by: who, user: user, wh: pick.wh, whName: pick.whName, blind: blind, quick: false, created: Date.now(), items: [], sent: [] };
           if (!cntSave(c)) return;
           closeSheet();
           go('inv/c/' + c.id);
@@ -3172,7 +3181,8 @@
     bcWatch(drawBcLine, alive);
     if (canLink()) bcRun();   // links left from before (e.g. after signing in again)
     add(view, add(el('div', 'search row'), inp, canScan() ? scanBtn(function (code) { if (code && alive()) lookup(latin(code).trim(), true, true); }) : null),
-      add(el('div', 'card'), add(el('div', 'row'), el('div', 'grow', c.whName || c.wh), c.blind ? el('span', 'pill zero', L('جرد أعمى', 'Blind')) : null), sum, bcLine),
+      add(el('div', 'card'), add(el('div', 'row'), el('div', 'grow', c.whName || c.wh), c.blind ? el('span', 'pill zero', L('جرد أعمى', 'Blind')) : null),
+        cntWho(c) ? el('div', 'muted small', L('العادّ: ', 'Counted by: ') + cntWho(c)) : null, sum, bcLine),
       add(el('div', 'chips'), quick), pendBox, res, listH, list, more,
       add(el('div', 'row2'), btnOf('ghost', L('الفروقات', 'Differences'), function () { go('inv/d/' + id); }), btnOf('ghost', L('تصدير Excel', 'Export (Excel)'), function () { cntCsv(c); })));
     function drawList() {
@@ -3298,7 +3308,7 @@
       chips.appendChild(b);
     });
     var acts = el('div');
-    add(view, add(el('div', 'muted small'), document.createTextNode(c.name + ' · ' + (c.whName || c.wh))), sumC, chips, prog, list, acts);
+    add(view, add(el('div', 'muted small'), document.createTextNode(c.name + ' · ' + (c.whName || c.wh) + (cntWho(c) ? ' · ' + L('العادّ: ', 'counted by: ') + cntWho(c) : ''))), sumC, chips, prog, list, acts);
     function draw() {
       if (!alive()) return;
       sumC.textContent = '';
@@ -3358,16 +3368,24 @@
     draw();
     if (c.items.some(function (it) { return !it.sentNo && (it.sys == null || it.cost == null); })) refreshSys(true);
   }
-  function csvCell(v) { var s = String(v == null ? '' : v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function csvCell(v) {
+    // an item code as ="020004": Excel keeps its leading zeros (a plain 020004 opens as 20004)
+    if (v && typeof v === 'object' && 'code' in v) { var k = String(v.code); return /^[\w.\-\/]+$/.test(k) ? '="' + k + '"' : csvCell(k); }
+    var s = String(v == null ? '' : v);
+    return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
   function cntCsv(c) {   // a CSV file (opens in Excel, Arabic kept) in Downloads, then Android's share
     if (!APP || typeof APP.saveFile !== 'function') { toast(L('حدّث التطبيق لحفظ الملفات', 'Update the app to save files'), 4000); return; }
     var head = [L('الرمز', 'Code'), L('الصنف', 'Item'), L('كمية SMACC', 'SMACC quantity'), L('المعدود', 'Counted'), L('الفرق', 'Difference'), L('متوسط التكلفة', 'Average cost'), L('قيمة الفرق', 'Difference value'), L('التسوية', 'Adjustment')];
     var rows = c.items.map(function (it) {
       var d = diffOf(it), v = valOf(it);
-      return [it.code, it.name, it.sys == null ? '' : it.sys, it.counted, d == null ? '' : d, it.cost == null ? '' : it.cost, v == null ? '' : v, it.sentNo === '=' ? L('مطابق', 'Matched') : it.sentNo || ''];
+      return [{ code: it.code }, it.name, it.sys == null ? '' : it.sys, it.counted, d == null ? '' : d, it.cost == null ? '' : it.cost, v == null ? '' : v, it.sentNo === '=' ? L('مطابق', 'Matched') : it.sentNo || ''];
     });
-    var text = '﻿' + [[c.name, c.whName || c.wh, dmy(new Date())], []].concat([head], rows).map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
-    var name = (L('جرد', 'count') + '-' + (c.whName || c.wh) + '-' + dmy(new Date()).replace(/\//g, '-') + '.csv').replace(/[\\/:*?"<>|\s]+/g, '_');
+    var top = [c.name, c.whName || c.wh, dmy(new Date())];
+    if (c.by) top.push(L('العادّ: ', 'Counted by: ') + c.by);
+    if (c.user) top.push(L('دخول SMACC: ', 'SMACC login: ') + c.user);
+    var text = '﻿' + [top, []].concat([head], rows).map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+    var name = (L('جرد', 'count') + '-' + (c.whName || c.wh) + (c.by ? '-' + c.by : '') + '-' + dmy(new Date()).replace(/\//g, '-') + '.csv').replace(/[\\/:*?"<>|\s]+/g, '_');
     var ok = false;
     try { ok = APP.saveFile(name, 'text/csv', text); } catch (e) { ok = false; }
     if (!ok) toast(L('تعذر حفظ الملف', 'Could not save the file'), 4000);
@@ -3383,10 +3401,14 @@
     preStart('sa', F);
     var todo = c.items.filter(function (it) { var d = diffOf(it); return !it.sentNo && (d == null || d !== 0); });
     var lines = todo.slice(0, SA_MAX), ref = el('input');
-    ref.value = (c.name + (c.sent.length ? ' ' + (c.sent.length + 1) : '')).slice(0, 30);
+    // who counted goes first, so SMACC's list shows it even when the reference is cut at 30 characters; it also
+    // keeps two phones' adjustments with the same count name apart (the saved one is found by its reference)
+    ref.value = ((c.by ? c.by + ' - ' : '') + c.name + (c.sent.length ? ' ' + (c.sent.length + 1) : '')).slice(0, 30);
+    ref.maxLength = 30;
     var est = lines.reduce(function (s, it) { return s + (valOf(it) || 0); }, 0);
     var top = el('div', 'card');
     kv(top, L('الفرع', 'Branch'), c.whName || c.wh);
+    kv(top, L('العادّ', 'Counted by'), cntWho(c));
     kv(top, L('الأصناف في هذه التسوية', 'Items in this adjustment'), qty(lines.length) + (todo.length > lines.length ? L(' من ', ' of ') + todo.length : ''), true);
     kv(top, L('القيمة التقريبية', 'Approximate value'), money(est), true);
     top.appendChild(field(L('رقم المرجع', 'Reference'), ref));
@@ -3441,6 +3463,7 @@
     add(p, el('h3', null, L('مراجعة تسوية المخزون', 'Review: stock adjustment')), el('div', 'muted small', L('هذه أرقام SMACC نفسها. لم يُحفظ شيء بعد.', 'These are SMACC\'s own figures. Nothing is saved yet.')));
     var hc = el('div', 'card');
     kv(hc, L('الفرع', 'Branch'), whName);
+    kv(hc, L('العادّ', 'Counted by'), cntWho(c));
     kv(hc, L('رقم المرجع', 'Reference'), F.val('#cpBulk_cpForm_ReferenceNumber') || ref);
     kv(hc, L('الأصناف', 'Items'), qty(out.length), true);
     kv(hc, L('قيمة الزيادة', 'Surplus value'), add(el('span', 'okc'), ltr(money(up))));
@@ -3534,7 +3557,7 @@
       c.style.cssText = 'display:block;width:100%;text-align:start';
       add(c, add(el('div', 'row'), add(el('div', 'grow clip'), ltr(String(r.DocumentNumber || ''), 'pill')), add(el('div', 'amt'), ltr(money(r.GrandAmount)))),
         el('div', 'clip', String(r.WarehouseName || '').trim() + (r.ReferenceNumber ? ' · ' + String(r.ReferenceNumber).trim() : '')),
-        add(el('div', 'row muted small'), ltr(dateOf(r.DocumentDate)), el('span', 'grow clip', qty(r.NoOfItems) + L(' صنف', ' items')), el('span', 'clip', String(r.PreparedBy || r.EnteredBy || '').replace(/\s+/g, ' ').trim())));
+        add(el('div', 'row muted small'), ltr(dateOf(r.DocumentDate)), el('span', 'grow clip', qty(r.NoOfItems) + L(' صنف', ' items')), el('span', 'clip', String(r.EnteredBy || r.PreparedBy || '').replace(/\s+/g, ' ').trim())));   // EnteredBy: the login that saved it
       c.addEventListener('click', function () {
         openSheet(function (p) {
           var k = el('div', 'card');

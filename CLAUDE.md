@@ -200,6 +200,19 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
   - The PC add-on 3.4.0 has the same form.js plus pics.js (folder of pictures named by item code or barcode,
     auto-shrink of any picture put in the box, paste and drop). The repo's `extension/` copy is still 3.3.17.
   - Tested on the mock (big photo → 9 KB, queue, saved, failure + retry, read back after reload).
+- Build 15 (2026-12-10, owner, the day before a stock count: "several phones … each phone separate and separate
+  login accounts … each can do its own adjustment … we need to know who did it"): **who counted**.
+  - New count asks "العادّ" (required, the last name typed is kept in `zodapp|counter`) and keeps it with the SMACC
+    login (`c.by`, `c.user`; `cntWho(c)` falls back to "login N" for older counts). Shown on the counts list, the
+    count screen, the differences, the send screen and the adjustment review.
+  - The adjustment's reference starts with the name: `<name> - <count name>[ n]`, cut at 30 (maxlength 30). It
+    also keeps two phones' adjustments with the same count name apart (`findAdj` finds the saved one by reference).
+    SMACC itself records the login that saved it: `EnteredBy` in its list, now shown first on the adjustments list.
+  - Excel (CSV): first row adds "العادّ: …" and "دخول SMACC: …"; file name has the name; item codes written as
+    `="020004"` so Excel keeps leading zeros.
+  - "How to count" says: one phone per item (an adjustment SETS the item's quantity, so a second phone's
+    adjustment of the same item replaces the first; nothing adds counts from several phones).
+  - Tested on a stand-in server (scratch, not committed): name required, saved, shown everywhere, CSV, reference.
 - Still opening SMACC's own web screen: editing a saved document, and the login page only for an SMS
   code / picture code.
 - `extension/` + `android-js/` + `tools/build_bundle.py`: the Chrome extension bundled into
