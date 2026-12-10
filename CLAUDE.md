@@ -282,6 +282,25 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
 - Recorder: Settings → "Record for Claude" logs every XHR/fetch on SMACC pages (not login pages) to
   Downloads as `smacc-recording-<time>.txt` (JSON lines: url, body, status, res cut at 30,000 chars).
 
+## iPhone version (free, in Safari; first built 2026-12-10, version 1.0.0)
+The owner asked for iPhones without Apple's $99 a year. `iphone/` holds the same screens as one user script for
+Safari's free "Userscripts" add-on. **Never run on a real iPhone or the real SMACC yet**: tested in Chromium at
+iPhone size on a stand-in SMACC, and the scanner on photos of real boxes.
+- `tools/build_iphone.py` packs index.html + app.css + form.js + app.js (the Android assets) with `iphone/scan.js`,
+  `iphone/shell.js` and `iphone/iphone.css` into `iphone/zod-smacc.user.js` (+ `.meta.js`). **After any change to the
+  app's screens: raise `iphone/VERSION`, run it, commit the output.** iPhones update from the pushed branch, so a
+  push is the release (no GitHub build needed).
+- SMACC answers 404 at `/zod-app/`; the script swaps that page for the app. Seeing the 404 = the add-on is off.
+- `shell.js` gives the screens `window.ZodAndroid` with `iphone: true` and only `version, setLang, expectLogin, scan,
+  saveFile, printPage`. No saved login (Safari's passwords), no `sharePdf` (one print / PDF button), no recorder.
+  In app.js these differences hang on `IOS`; "Edit in SMACC" is hidden there (it needs the Chrome add-on's code).
+- Print opens PrintReport in its own tab with a blue bar (the script waits for `#HdivMain`, then asks to print).
+- Storage: `zodapp|cidx` and `zodapp|cbm` live only in IndexedDB; counts, count list, barcode and picture queues in
+  both IndexedDB and localStorage (small quota; iOS 16 could empty localStorage after a quota error). `shell.js` wraps
+  `Storage.prototype`, so app.js keeps using localStorage.
+- Hidden SMACC frames sit behind the app (`window.ZOD_FRAME`), not off screen: Safari slows those down.
+- `scan.js` is our own reader (EAN-13/8, UPC-A, Code 128, Code 39; no QR). A number needs several matching lines.
+
 ## Build
 No Android SDK access from Claude's sandbox (Google Maven is blocked): **GitHub Actions is the
 compiler**. Push to `main` → `.github/workflows/build.yml` → signed `ZOD-SMACC.apk` in Releases

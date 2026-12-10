@@ -71,6 +71,10 @@ pictures named by item code or barcode.
 
 New builds install over the old one (same signing key), so your login and shortcuts stay.
 
+## iPhone
+The same screens run in Safari on iPhones, free, through the Userscripts add-on. Setup steps (Arabic and English):
+[iphone/README.md](iphone/README.md).
+
 ## Bottom bar
 | Button | Does | On a computer |
 |---|---|---|

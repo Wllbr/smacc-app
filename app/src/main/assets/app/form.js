@@ -54,7 +54,8 @@ window.ZodForm = (function () {
     fr.setAttribute('aria-hidden', 'true');
     fr.tabIndex = -1;
     // off screen but laid out and focusable, like a real page (SMACC checks :visible and moves the cursor)
-    fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:420px;height:800px;border:0;opacity:0;pointer-events:none';
+    // (iPhone, iphone/shell.js: behind the app instead, Safari slows down frames outside the screen)
+    fr.style.cssText = window.ZOD_FRAME || 'position:fixed;left:-10000px;top:0;width:420px;height:800px;border:0;opacity:0;pointer-events:none';
 
     function vis(e) { return !!(e && e.offsetParent); }
     function firstVisible(sel, root) {

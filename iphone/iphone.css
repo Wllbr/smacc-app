@@ -1,0 +1,23 @@
+
+/* ---------- iPhone (Safari) ---------- */
+html.ios { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html.ios, html.ios body { height: 100%; overflow: hidden; }
+html.ios body { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100%; }
+html.ios #app { height: calc(100% - var(--kb, 0px)); }
+html.ios #bar { height: calc(54px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+html.ios.kb #tabs { display: none; }
+html.ios #sheet { bottom: var(--kb, 0px); max-height: calc((100% - var(--kb, 0px)) * .9); }
+html.ios #toast { bottom: calc(84px + var(--kb, 0px)); }
+html.ios button, html.ios .tap { touch-action: manipulation; -webkit-touch-callout: none; }
+
+.zscan { position: fixed; inset: 0; z-index: 50; background: #000; overflow: hidden; color: #fff; font: 600 16px/1.4 -apple-system, system-ui, sans-serif; }
+.zscan-v { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.zscan-f { position: absolute; left: 7%; right: 7%; top: 50%; height: 34%; transform: translateY(-50%); border: 3px solid rgba(255,255,255,.9); border-radius: 18px; box-shadow: 0 0 0 2000px rgba(0,0,0,.45); }
+.zscan-f::after { content: ''; position: absolute; left: 5%; right: 5%; top: 50%; height: 2px; background: #ff5252; }
+.zscan-f.ok { border-color: #69f0ae; }
+.zscan-m { position: absolute; left: 20px; right: 20px; top: calc(24px + env(safe-area-inset-top)); text-align: center; text-shadow: 0 1px 3px #000; }
+.zscan-m.bad { background: #b71c1c; border-radius: 12px; padding: 12px; text-shadow: none; z-index: 1; }
+.zscan-b { position: absolute; left: 16px; right: 16px; bottom: calc(22px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
+.zscan-b button { flex: 1; min-height: 50px; border: 0; border-radius: 14px; background: rgba(255,255,255,.22); color: #fff; font: inherit; }
+.zscan-b button.on { background: #ffd54f; color: #222; }
+.zscan-b .zscan-x { background: #fff; color: #b71c1c; }

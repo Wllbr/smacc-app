@@ -6,7 +6,8 @@
    document still opens SMACC's own screen. */
 (function () {
   'use strict';
-  var APP = window.ZodAndroid || null;
+  var APP = window.ZodAndroid || null;   // the phone's part: Android (MainActivity) or iPhone (iphone/shell.js, fewer functions)
+  var IOS = !!(APP && APP.iphone);
   var $ = function (id) { return document.getElementById(id); };
   var view = $('view'), titleEl = $('title'), backBtn = $('back'), actBtn = $('act'), tabsEl = $('tabs');
 
@@ -278,7 +279,7 @@
       el('label', null, L('رقم الدخول', 'Login ID')), u,
       el('label', null, L('كلمة المرور', 'Password')), add(el('div', 'pw'), p, eye), err);
     var remember = null;
-    if (APP) {
+    if (APP && !IOS) {   // iPhone: Safari's own password manager keeps the login
       var on = true;
       try { on = APP.autoLogin() !== 'off'; } catch (e) { on = true; }
       remember = el('button', 'sw' + (on ? ' on' : ''));
@@ -316,7 +317,7 @@
     fr.id = 'zod-login-frame';
     fr.setAttribute('aria-hidden', 'true');
     fr.tabIndex = -1;
-    fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:400px;height:700px;border:0;visibility:hidden;pointer-events:none';
+    fr.style.cssText = window.ZOD_FRAME || 'position:fixed;left:-10000px;top:0;width:400px;height:700px;border:0;visibility:hidden;pointer-events:none';
     var drop = function () { try { fr.src = 'about:blank'; } catch (e) { /* ignore */ } fr.remove(); };
     var finish = function (ok, why, other) {
       if (my !== signRun || stage === 9) return;
@@ -327,7 +328,7 @@
       newUser(user);
       try { localStorage.setItem('zodapp|user', user); } catch (e) { /* ignore */ }
       sessionStorage.removeItem('zodapp|autoTry');
-      if (APP && !auto) {
+      if (APP && !IOS && !auto) {
         try { if (remember) APP.signedIn(user, pass); else if (APP.autoLogin() === 'on') APP.setAutoLogin(false); } catch (e) { /* older app */ }
       }
       pass = '';
@@ -661,7 +662,7 @@
     if (D.print) printRow(box, kind, no);
     if (kind === 'sq' && can('salesinvoicepage') && lines.length) btn('', L('تحويل إلى فاتورة مبيعات', 'Turn into a sales invoice'), function () { quoteToInvoice(h, lines); });
     if (D.ret) btn('ghost', L('عمل مرتجع', 'Make a return'), function () { go('new/' + (kind === 'si' ? 'sr' : 'pr') + '/' + encodeURIComponent(no)); });
-    if (D.open) btn('ghost', L('تعديل في SMACC', 'Edit in SMACC'), function () { smacc(D.url + '#zod-open=' + encodeURIComponent(no)); });
+    if (D.open && !IOS) btn('ghost', L('تعديل في SMACC', 'Edit in SMACC'), function () { smacc(D.url + '#zod-open=' + encodeURIComponent(no)); });
   }
   /* A quotation → a new sales invoice in the app: customer, branch, salesperson, invoice type and the items with
      the quotation's quantities, prices and discounts. It then goes through the usual review and SMACC's own Save
@@ -725,7 +726,7 @@
   window.__printState = function (st) {
     printDone();
     if (st === 'ready') toast(L('اختر الطابعة أو «حفظ كـ PDF»', 'Pick a printer or "Save as PDF"'));
-    else if (st === 'pdf') { /* Android's share list is open */ }
+    else if (st === 'pdf' || st === 'tab') { /* Android's share list is open; iPhone: the print is in its own tab */ }
     else if (st === 'pdfprint') toast(L('تعذر إنشاء الملف مباشرة: اختر «حفظ كـ PDF» ثم شاركه', 'Could not make the file directly: pick "Save as PDF", then share it'), 6000);
     else if (st === 'login') { toast(L('انتهت الجلسة، سجّل الدخول ثم حاول مرة أخرى', 'Signed out: sign in, then try again'), 5000); showLogin(); }
     else toast(L('لم تجهز الطباعة من SMACC، حاول مرة أخرى', 'SMACC did not finish the print, try again'), 5000);
@@ -1522,7 +1523,8 @@
       if (whSel.value !== (S.wh || '')) whSel.value = '';
     }).catch(function () { /* the list stays "all branches" */ });
 
-    if (APP) {
+    if (IOS) screenSettingsIos();
+    if (APP && !IOS) {
       var acc = el('div', 'card'), has = false, on = false;
       try { has = !!APP.hasLogin(); on = APP.autoLogin() === 'on'; } catch (e) { /* older app */ }
       row(acc, L('تسجيل الدخول تلقائياً', 'Sign in automatically'), sw(on, function (v) { try { APP.setAutoLogin(v); } catch (e) { /* ignore */ }
@@ -1546,6 +1548,18 @@
       try { ver = APP.version(); } catch (e) { ver = ''; }
       add(view, el('div', 'center small', 'ZOD SMACC ' + ver));
     }
+  }
+
+  function screenSettingsIos() {   // iPhone: the login is Safari's, the app is the page at /zod-app/
+    var c = el('div', 'card'), full = el('button', 'pill', L('فتح', 'Open'));
+    var line = function (t, sub, b) { add(c, add(el('div', 'set'), add(el('div', 'grow'), el('div', null, t), sub ? el('div', 'muted small', sub) : null), b || null)); };
+    line(L('تسجيل الدخول', 'Sign-in'), L('يحفظه Safari في كلمات المرور على هذا الآيفون ويملؤه بـ Face ID', 'Safari keeps it in this iPhone\'s passwords and fills it in with Face ID'));
+    full.addEventListener('click', function () { smacc('/Default.aspx?type=1&showwizard=false'); });
+    line(L('موقع SMACC الكامل', 'Full SMACC site'), L('زر ZOD الأزرق يعيدك إلى التطبيق', 'The blue ZOD button brings you back to the app'), full);
+    add(view, el('h2', null, L('الآيفون', 'iPhone')), c);
+    var ver = '';
+    try { ver = APP.version(); } catch (e) { ver = ''; }
+    add(view, el('div', 'center small', 'ZOD SMACC ' + ver));
   }
 
   /* ---------- making documents: sales invoice, quotation, purchase, stock transfer, returns ----------
