@@ -249,6 +249,30 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
     3 fast scans all counted, repeat scans with no call, quantities read only in a pause, no-barcode prompt and
     pill, barcode-in-quantity refused, sent item not removable, no delete except an empty count, keyboard down
     after a camera scan, barcode link held during 6 s of scanning and started 4 s after the last.
+- Build 17 (2026-12-10, owner: "will the excel report show what barcodes were added and if the item already has a
+  barcode will i get a warning if its already added / also if we have not find an item can we quickly add it also it
+  gonna be reported in the app that it got added while counting"; for new items the owner chose "Record for the
+  office" over creating item cards in SMACC from the phone, which has no recording and would need code, group, unit,
+  prices and VAT group):
+  - Second barcode: `barcodeBox` `box.ok(v)`: an item with a barcode (SMACC's, or linked from this phone) gets a
+    warning naming it; the same barcode/Save tapped again within 15 s adds it as a second one. Same barcode on the
+    item = "already", another item's barcode = refused (as before).
+  - Items not in SMACC: `c.news` [{id, name, bc, counted, pic (JPEG ≤ 15 KB via ZodForm.shrinkImage), t, by, code,
+    codeName, at}]. Recorded from "+ صنف غير موجود في SMACC" (takes a just-scanned unknown barcode), the button
+    under an unknown barcode, or under "No item with this code or name" (`newItemSheet`). A barcode SMACC has is
+    refused with "Count this item"; a barcode recorded already opens that entry (quick mode: +1). Quantity must be
+    > 0; an entry can be removed while it is not in SMACC. Never created in SMACC from the phone.
+  - The office creates the item in SMACC on the PC with that barcode; the finish screen's "ابحث عنها في SMACC"
+    (`newsFind`, exact search by barcode) or picking the item by hand in the entry's window (two taps) runs
+    `newsMatch`: the quantity becomes a count line with `nw: 1` ("أُضيف أثناء الجرد"), sent with the next adjustment.
+    The send screen says how many recorded items are not in that adjustment. They do not keep stock hidden.
+  - Excel (blind): columns + Barcode (none / has one / added), Barcode added while counting ("bc (saved)" from the
+    barcode queue for this count), Note (added while counting); top row counts; then a section of the recorded
+    items (barcode as ="…", name, counted, recorded at, photo in the app, status).
+  - Tested on the stand-in (`__additem` adds an item to it mid-test): warning then second tap, unknown barcode →
+    recorded with the barcode, scanned again → its window, name not found → recorded with the name, SMACC barcode
+    refused → "Count this item", gallery photo 22 KB → 4 KB + thumbnail, 0 refused, office creates → found by
+    barcode, no-barcode one picked by hand, Excel columns/section, send screen note, Items screen stock still hidden.
 - Still opening SMACC's own web screen: editing a saved document, and the login page only for an SMS
   code / picture code.
 - `extension/` + `android-js/` + `tools/build_bundle.py`: the Chrome extension bundled into
