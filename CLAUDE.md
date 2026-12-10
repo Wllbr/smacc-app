@@ -213,6 +213,19 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
   - "How to count" says: one phone per item (an adjustment SETS the item's quantity, so a second phone's
     adjustment of the same item replaces the first; nothing adds counts from several phones).
   - Tested on a stand-in server (scratch, not committed): name required, saved, shown everywhere, CSV, reference.
+  - **Blind counting, always** (owner: "when we count i dont want the staff to have an option to see the current
+    stock its a blind counting"): no blind switch; `cntLoad` sets `c.blind = true` on every count (old ones too).
+    In a count: no SMACC quantity, difference or value anywhere. `screenDiff` → `screenFinish` (counted items,
+    total, export, send all unsent items, delete); CSV = code, item, counted, sent; send screen without value;
+    review = `showBlindReview` (counted quantities only, matching and changed items listed alike; items whose
+    SMACC quantity changed since counting named without numbers; all-matching → "إنهاء" marks them sent with no
+    adjustment). `sys`/`cost` are still read in the background (for the "changed since counting" check).
+  - `countOpen()`: while this phone has a count with unsent items (touched in the last 3 days), no app screen
+    shows stock: `itemRow`, the item window's stock per branch, invoice lines (only "more than the stock"),
+    the quantity label, `noStockMsg`, and the transfer-from-invoice helper is off. SMACC's own web pages are
+    outside the app (SMACC user rights).
+  - Tested on the stand-in with a fake SMACC adjustment page (scratch `fake-sa.js`): stock before/during/after,
+    finish, CSV, send, blind review, save marks sent, all-matching path.
 - Still opening SMACC's own web screen: editing a saved document, and the login page only for an SMS
   code / picture code.
 - `extension/` + `android-js/` + `tools/build_bundle.py`: the Chrome extension bundled into
