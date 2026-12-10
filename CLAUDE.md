@@ -226,6 +226,29 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
     outside the app (SMACC user rights).
   - Tested on the stand-in with a fake SMACC adjustment page (scratch `fake-sa.js`): stock before/during/after,
     finish, CSV, send, blind review, save marks sent, all-matching path.
+- Build 16 (2026-12-10, owner: "they shouldnt be able to delete the counting also it lags someitmes make sure its
+  smooth when counting / also while counting we want to add barcodes to the items we count to smacc so we finish
+  barcoding all the products and we can skip that too it wont be mandatory"):
+  - No deleting a count: the finish screen's delete is gone (also in the old `screenDiff`); only a count with
+    nothing in it can be deleted (else it would hide stock on that phone for 3 days). One item counted by mistake
+    can still be removed in its window while it is not sent (`!x.sentNo`).
+  - Smooth counting: scans go through a queue (`scanIn` → `nextScan` → `exactFind`), in order; before, a scan
+    made while the previous one was still being searched replaced it (`run` counter) and the first was lost.
+    `HIT` memo (code/barcode → item, per app run) + items already in the count: repeat scans need no SMACC call.
+    No SMACC call per counted item any more: `factsLater` reads SMACC's quantity (for the "changed since
+    counting" note) one item at a time, background queue, after 2.5 s without a scan; no cost in a blind count.
+    `idle()` is false on the count screens (`counting()`: `#/inv…`, `#/new/sa`): no customer copy, CR cards or
+    invoice page warm-up there. `bcRun` waits for 4 s without a touch/key while counting. The barcode list in
+    the item window is a background call. Searches in a count use no branch (no stock asked for).
+    After a camera scan the keyboard is not brought back (`c.cam`, `focusBack`); a barcode reader's scan typed
+    into the quantity box (8+ digits) is refused. Quick mode (+1) is for scans only; a name pick opens the window.
+  - Barcodes while counting (optional): the item window's barcode box says "(اختياري)" and, for an item with
+    no barcode in SMACC, asks for one. Count items keep `bc` (0 none, 1 has one, 2 linked from this phone):
+    "بلا باركود" pill in the count list and the finish screen, and a count of them there.
+  - Tested on the stand-in (search answers delayed 0.8 s, call log at `__log`, fake camera `__nextScan`):
+    3 fast scans all counted, repeat scans with no call, quantities read only in a pause, no-barcode prompt and
+    pill, barcode-in-quantity refused, sent item not removable, no delete except an empty count, keyboard down
+    after a camera scan, barcode link held during 6 s of scanning and started 4 s after the last.
 - Still opening SMACC's own web screen: editing a saved document, and the login page only for an SMS
   code / picture code.
 - `extension/` + `android-js/` + `tools/build_bundle.py`: the Chrome extension bundled into

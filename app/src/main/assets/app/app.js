@@ -873,7 +873,10 @@
   var userAt = Date.now();
   ['touchstart', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { userAt = Date.now(); }, { capture: true, passive: true }); });
   // background work only after 6 s without a touch (2.5 s before build 12: it started while people were still reading and tapping)
-  function idle() { return !document.hidden && Date.now() - userAt > 6000 && !(mk && mk.F.saving) && !document.body.classList.contains('login'); }
+  // and none at all on the stock count screens (build 16, owner: "it lags sometimes make sure its smooth when
+  // counting"): the customer copy, CR cards and the invoice page warm-up made the next scan wait for SMACC
+  function idle() { return !document.hidden && Date.now() - userAt > 6000 && !(mk && mk.F.saving) && !document.body.classList.contains('login') && !counting(); }
+  function counting() { var r = route(); return r[0] === 'inv' || (r[0] === 'new' && r[1] === 'sa'); }
   function digitsOf(s) { return latin(s).replace(/\D/g, ''); }
   function junk(d) { var seen = {}, n = 0; for (var i = 0; i < d.length; i++) if (!seen[d[i]]) { seen[d[i]] = 1; n++; } return n <= 2; }
   /* SMACC keeps mobiles as "966-0501234567": the same mobile is 0501234567, 501234567 or 00966501234567 */
@@ -1785,8 +1788,8 @@
       return v;
     });
   }
-  function allStock(code, whs) {   // { branch code: quantity } from SMACC's stock in every branch
-    return ws('SelectItemCardCurrentStockInAllWarehouses', "{ 'itemCode' : '" + q(code) + "'}").then(function (rows) {
+  function allStock(code, whs, bg) {   // { branch code: quantity } from SMACC's stock in every branch
+    return ws('SelectItemCardCurrentStockInAllWarehouses', "{ 'itemCode' : '" + q(code) + "'}", bg).then(function (rows) {
       var m = {};
       (Array.isArray(rows) ? rows : table(rows)).forEach(function (r) {
         var c = String(r.WarehouseCode == null ? '' : r.WarehouseCode).trim();
@@ -1796,7 +1799,7 @@
       return m;
     });
   }
-  function stockIn(code, wh, whName) { return allStock(code, whName ? [{ code: wh, name: whName }] : []).then(function (m) { return m[wh] || 0; }); }
+  function stockIn(code, wh, whName, bg) { return allStock(code, whName ? [{ code: wh, name: whName }] : [], bg).then(function (m) { return m[wh] || 0; }); }
   function stockPill(n) { return add(el('span', 'pill ' + (n > 0 ? 'ok' : n < 0 ? 'bad' : 'zero')), ltr(qty(n))); }
   function showCost(cs, it) {
     cs.textContent = '';
@@ -2774,8 +2777,8 @@
   }
   function bcWatch(fn, alive) { bcWatchers.push({ fn: fn, alive: alive }); }
   function bcQueued(bc) { for (var i = BCQ.length - 1; i >= 0; i--) { var x = BCQ[i]; if (bcSame(x.bc, bc) && x.st !== 'err') return x; } return null; }
-  function itemBarcodes(code) {   // the barcodes SMACC holds for an item (its item card's own call)
-    return post('/Inventory/ItemCardMasterPage.aspx/GetItemCardCodesExtendedByItemCode', "{ 'itemCode' : '" + q(code) + "'}").then(function (a) {
+  function itemBarcodes(code, bg) {   // the barcodes SMACC holds for an item (its item card's own call)
+    return post('/Inventory/ItemCardMasterPage.aspx/GetItemCardCodesExtendedByItemCode', "{ 'itemCode' : '" + q(code) + "'}", bg).then(function (a) {
       return (Array.isArray(a) ? a : []).map(function (x) { return String(x.ItemCardCode || '').trim(); }).filter(Boolean);
     });
   }
@@ -2806,12 +2809,17 @@
     });
   }
   function bcDrop() { if (bcF && !bcBusy) { try { bcF.close(); } catch (e) { /* ignore */ } bcF = null; } }
+  var bcQuietT = 0;
   function bcRun() {   // one at a time with SMACC's own item card page: barcode links first, then item pictures
     if (bcBusy || !window.ZodForm) return;
     var j = BCQ.filter(function (x) { return x.st === 'wait'; })[0];
     var im = j ? null : IMQ.filter(function (x) { return x.st === 'wait' && x.data; })[0], job = j || im;
     clearTimeout(bcIdleT);
     if (!job) { bcIdleT = setTimeout(bcDrop, 120000); return; }
+    // while counting, only in a pause (4 s without a scan or a touch): SMACC's item card page out of sight holds
+    // up the next scan's search for a few seconds (build 16: "it lags sometimes")
+    clearTimeout(bcQuietT);
+    if (counting() && Date.now() - userAt < 4000) { bcQuietT = setTimeout(bcRun, 1500); return; }
     var kept = im ? imqChanged : bcqChanged;
     bcBusy = true; job.st = 'busy'; job.msg = ''; kept();
     if (!bcF || bcF.closed || bcF.lost || bcF.auth || bcF.broken) {
@@ -2989,9 +2997,9 @@
   }
 
   function barcodeBox(p, it, cnt, link) {   // the item's barcodes in SMACC and a box to scan one more in (bcLink)
-    var box = { input: null, linked: '' }, bcIn;
+    var box = { input: null, linked: '', known: null }, bcIn;
     if (!canLink()) return box;
-    var bcHave = el('div', 'muted small bchave'), bcMsg = el('div'), known = null;
+    var bcHave = el('div', 'muted small bchave'), bcMsg = el('div'), askBox = el('div'), known = null;
     bcIn = el('input'); bcIn.type = 'text'; bcIn.dir = 'ltr'; bcIn.autocomplete = 'off'; bcIn.setAttribute('enterkeyhint', 'done');
     bcIn.placeholder = L('امسح أو اكتب الباركود', 'Scan or type the barcode');
     if (link) bcIn.value = link;
@@ -3000,15 +3008,23 @@
       add(bcHave, document.createTextNode(L('باركود الصنف في SMACC: ', 'The item\'s barcodes in SMACC: ')));
       if (known && known.length) known.forEach(function (b, i) { if (i) bcHave.appendChild(document.createTextNode('، ')); bcHave.appendChild(ltr(b)); });
       else bcHave.appendChild(document.createTextNode(known ? L('لا يوجد', 'none') : '…'));
-      BCQ.filter(function (y) { return y.code === it.code && y.st !== 'ok'; }).forEach(function (y) {
+      var mine = BCQ.filter(function (y) { return y.code === it.code && y.st !== 'ok'; });
+      mine.forEach(function (y) {
         add(bcHave, document.createTextNode(' · '), ltr(y.bc), document.createTextNode(' '), bcPill(y));
       });
+      // an item with no barcode in SMACC: ask for one (owner, build 16: barcode every item while counting; optional)
+      askBox.textContent = '';
+      if (known && !known.length && !mine.length && !box.linked && !link) {
+        askBox.appendChild(note('warn', L('هذا الصنف بلا باركود في SMACC. امسح باركوده الآن ليُضاف إليه، أو تجاوز.', 'This item has no barcode in SMACC. Scan its barcode now to add it, or skip.')));
+      }
     };
+    var learnt = function (l) { known = l; box.known = l; showHave(); };
     showHave();
-    itemBarcodes(it.code).then(function (l) { known = l; showHave(); }, function () { known = []; showHave(); });
+    // after any scan waiting for SMACC (background): the next item's search does not wait for this list
+    itemBarcodes(it.code, true).then(learnt, function () { known = []; showHave(); });
     bcWatch(function () {   // a link of this item saved: SMACC's list again
       showHave();
-      if (BCQ.some(function (y) { return y.code === it.code && y.st === 'ok' && y.at > Date.now() - 3000; })) itemBarcodes(it.code).then(function (l) { known = l; showHave(); }, noop);
+      if (BCQ.some(function (y) { return y.code === it.code && y.st === 'ok' && y.at > Date.now() - 3000; })) itemBarcodes(it.code, true).then(learnt, noop);
     }, function () { return bcHave.isConnected; });
     var linkNow = function () {
       var v = bcKey(bcIn.value);
@@ -3028,7 +3044,7 @@
     var lb = el('button', 'chip', L('ربط', 'Link'));
     lb.type = 'button';
     lb.addEventListener('click', linkNow);
-    add(p, el('h4', null, L('باركود الصنف', 'Item barcode')),
+    add(p, el('h4', null, L('باركود الصنف (اختياري)', 'Item barcode (optional)')), askBox,
       add(el('div', 'bcrow'), bcIn, canScan() ? scanBtn(function (code) { if (code) { bcIn.value = bcKey(code); linkNow(); } }) : null, lb),
       bcMsg, bcHave);
     box.input = bcIn;
@@ -3042,6 +3058,7 @@
      window and SMACC itself works out the difference from its quantity in hand, and its value. Nothing is
      saved until "Save in SMACC" (SMACC's own Save button). */
   var SA_URL = '/Inventory/StockAdjustmentPage.aspx', CNT_LIST = 'zodapp|counts', SA_MAX = 150, CNT = {};
+  var HIT = {};   // a code or barcode scanned in a count → its item, for this run of the app
   function cntIds() { try { return JSON.parse(localStorage.getItem(CNT_LIST) || '[]') || []; } catch (e) { return []; } }
   function cntLoad(id) {
     if (CNT[id]) return CNT[id];
@@ -3096,10 +3113,30 @@
   function cntWho(c) { return String(c.by || '').trim() || (c.user ? L('دخول ', 'login ') + c.user : ''); }
   function diffOf(it) { return it.sys == null ? null : Math.round((it.counted - it.sys) * 1000) / 1000; }
   function valOf(it) { var d = diffOf(it); return d == null || it.cost == null ? null : Math.round(d * it.cost * 100) / 100; }
-  function cntFacts(c, x) {   // SMACC's quantity in hand in the count's branch and the average cost, once per item
-    var p = x.sys == null ? stockIn(x.code, c.wh, c.whName).then(function (n) { x.sys = n; x.sysAt = Date.now(); }) : Promise.resolve();
-    return p.then(function () { return x.cost == null ? costOf(x.code).then(function (v) { x.cost = v; }) : null; })
-      .then(function () { cntSave(c); }, function (e) { if (e && e.auth) showLogin(); });
+  function cntFacts(c, x, bg) {   // SMACC's quantity in hand in the count's branch (+ the average cost, not blind), once per item → true/false
+    var p = x.sys == null ? stockIn(x.code, c.wh, c.whName, bg).then(function (n) { x.sys = n; x.sysAt = Date.now(); }) : Promise.resolve();
+    return p.then(function () { return x.cost == null && !c.blind ? costOf(x.code).then(function (v) { x.cost = v; }) : null; })
+      .then(function () { cntSave(c); return true; }, function (e) { if (e && e.auth) showLogin(); return false; });
+  }
+  /* SMACC's quantity when an item was counted (never shown in a blind count; the review only names items whose
+     quantity changed since, e.g. a sale). Before build 16 it was asked at once for every new item and the next
+     scan's search waited behind it: now one item at a time, in the background, in pauses (2.5 s without a scan). */
+  var FL = { t: 0, busy: false };
+  function factsLater(c, ms) {
+    clearTimeout(FL.t);
+    FL.t = setTimeout(function () {
+      FL.t = 0;
+      if (FL.busy || document.hidden || document.body.classList.contains('login')) return;
+      if (Date.now() - userAt < 2500) { factsLater(c, 1500); return; }
+      var x = c.items.filter(function (it) { return it.sys == null && !it.sentNo && !(it.sysTry >= 2); })[0];
+      if (!x) return;
+      FL.busy = true;
+      cntFacts(c, x, true).then(function (ok) {
+        FL.busy = false;
+        if (!ok) x.sysTry = (x.sysTry || 0) + 1;
+        factsLater(c, ok ? 300 : 30000);
+      });
+    }, ms == null ? 3000 : ms);
   }
   function bump(c, it, n, set) {   // add n to the item's count (or set it to n)
     var x = cntFind(c, it.code);
@@ -3110,7 +3147,7 @@
     cntSave(c);
     buzz(25);
     toast((x.name || x.code) + ': ' + qty(x.counted), 1600);
-    if (x.sys == null || x.cost == null) cntFacts(c, x);
+    if (x.sys == null || (x.cost == null && !c.blind)) factsLater(c);
     return x;
   }
 
@@ -3135,8 +3172,8 @@
     if (can('stockadjustmentpage')) add(view, btnOf('ghost', L('تسويات المخزون في SMACC', 'Stock adjustments in SMACC'), function () { go('adj'); }));
     if (can('itemcardopeningstockpage')) add(view, btnOf('ghost', L('مخزون أول المدة', 'Opening stock'), function () { go('new/os'); }));
     add(view, el('h2', null, L('طريقة الجرد', 'How to count')), el('div', 'card small muted pre', L(
-      '• اختر الفرع، ثم امسح الباركود بالكاميرا أو بقارئ الباركود، أو اكتب الرمز واضغط إدخال.\n• الوضع السريع: كل مسح يضيف 1 بدون نافذة، مناسب للعد قطعة قطعة.\n• صنف بلا باركود: ابحث عنه بالاسم، ثم امسح باركوده في خانة «باركود الصنف» ليُضاف إلى الصنف في SMACC. أو امسح الباركود أولاً ثم اختر الصنف بالاسم.\n• الجرد أعمى دائماً: لا تظهر كمية SMACC ولا الفروقات ولا قيمتها في الجرد، ولا يظهر المخزون في أي شاشة من التطبيق ما دام على الجوال جرد لم يُرسل. تظهر الفروقات بعد الحفظ في تسوية المخزون في SMACC.\n• «إنهاء الجرد» يعرض الأصناف المعدودة، ويصدّرها إلى Excel، ويرسلها إلى SMACC كتسوية مخزون.\n• عدة جوالات: لكل جوال حساب دخوله وجرده وتسويته. اسم من يعدّ يُكتب عند بدء الجرد، ويظهر في الجرد وملف Excel وفي رقم مرجع التسوية، ويسجّل SMACC الحساب الذي حفظ التسوية.\n• عُدّ الصنف كله (كل أماكنه) في جوال واحد: التسوية تضع كمية الصنف، فتسوية جوال آخر لنفس الصنف تحل محل الأولى ولا تُضاف إليها.\n• أرسل الجرد إلى SMACC كتسوية مخزون بعد العد مباشرة، قبل أي بيع أو تحويل في الفرع.\n• يبقى الجرد على هذا الجوال حتى تحذفه.',
-      '• Pick the branch, then scan barcodes with the camera or a barcode reader, or type the code and press Enter.\n• Quick mode: each scan adds 1 with no window, for counting piece by piece.\n• An item with no barcode: find it by name, then scan its barcode in the "Item barcode" box to add it to the item in SMACC. Or scan the barcode first, then pick the item by name.\n• Every count is blind: no SMACC quantity, difference or value shows in the count, and no screen of the app shows stock while this phone has a count not yet sent. The differences show after saving, in SMACC\'s stock adjustment.\n• "Finish the count" lists the items counted, exports them to Excel and sends them to SMACC as a stock adjustment.\n• Several phones: each phone has its own login, count and adjustment. The name of the person counting is typed when the count starts and shows on the count, in the Excel file and in the adjustment\'s reference; SMACC records the login that saved the adjustment.\n• Count all of an item (every place it is in) on one phone: an adjustment sets the item\'s quantity, so another phone\'s adjustment of the same item replaces the first instead of adding to it.\n• Send the count to SMACC as a stock adjustment straight after counting, before any sale or transfer in the branch.\n• A count stays on this phone until you delete it.')));
+      '• اختر الفرع، ثم امسح الباركود بالكاميرا أو بقارئ الباركود، أو اكتب الرمز واضغط إدخال.\n• الوضع السريع: كل مسح يضيف 1 بدون نافذة، مناسب للعد قطعة قطعة. الصنف المختار بالاسم تفتح نافذته دائماً.\n• صنف بلا باركود: ابحث عنه بالاسم، ثم امسح باركوده في خانة «باركود الصنف» ليُضاف إلى الصنف في SMACC. أو امسح الباركود أولاً ثم اختر الصنف بالاسم.\n• الجرد أعمى دائماً: لا تظهر كمية SMACC ولا الفروقات ولا قيمتها في الجرد، ولا يظهر المخزون في أي شاشة من التطبيق ما دام على الجوال جرد لم يُرسل. تظهر الفروقات بعد الحفظ في تسوية المخزون في SMACC.\n• «إنهاء الجرد» يعرض الأصناف المعدودة، ويصدّرها إلى Excel، ويرسلها إلى SMACC كتسوية مخزون.\n• عدة جوالات: لكل جوال حساب دخوله وجرده وتسويته. اسم من يعدّ يُكتب عند بدء الجرد، ويظهر في الجرد وملف Excel وفي رقم مرجع التسوية، ويسجّل SMACC الحساب الذي حفظ التسوية.\n• عُدّ الصنف كله (كل أماكنه) في جوال واحد: التسوية تضع كمية الصنف، فتسوية جوال آخر لنفس الصنف تحل محل الأولى ولا تُضاف إليها.\n• أرسل الجرد إلى SMACC كتسوية مخزون بعد العد مباشرة، قبل أي بيع أو تحويل في الفرع.\n• صنف عُدّ بالخطأ يُحذف من نافذته ما دام لم يُرسل. الجرد نفسه لا يُحذف: يبقى على هذا الجوال.\n• باركود الصنف اختياري: صنف بلا باركود في SMACC تظهر في نافذته رسالة لمسح باركوده، وعليه «بلا باركود» في القائمة. يُحفظ الباركود في SMACC في أول توقف عن المسح.',
+      '• Pick the branch, then scan barcodes with the camera or a barcode reader, or type the code and press Enter.\n• Quick mode: each scan adds 1 with no window, for counting piece by piece. An item picked by name always opens its window.\n• An item with no barcode: find it by name, then scan its barcode in the "Item barcode" box to add it to the item in SMACC. Or scan the barcode first, then pick the item by name.\n• Every count is blind: no SMACC quantity, difference or value shows in the count, and no screen of the app shows stock while this phone has a count not yet sent. The differences show after saving, in SMACC\'s stock adjustment.\n• "Finish the count" lists the items counted, exports them to Excel and sends them to SMACC as a stock adjustment.\n• Several phones: each phone has its own login, count and adjustment. The name of the person counting is typed when the count starts and shows on the count, in the Excel file and in the adjustment\'s reference; SMACC records the login that saved the adjustment.\n• Count all of an item (every place it is in) on one phone: an adjustment sets the item\'s quantity, so another phone\'s adjustment of the same item replaces the first instead of adding to it.\n• Send the count to SMACC as a stock adjustment straight after counting, before any sale or transfer in the branch.\n• An item counted by mistake can be removed in its window while it is not sent. The count itself cannot be deleted: it stays on this phone.\n• The item barcode is optional: an item with no barcode in SMACC asks for one in its window and shows "No barcode" in the list. The barcode is saved in SMACC at the first pause in scanning.')));
   }
   function newCountSheet() {
     openSheet(function (p) {
@@ -3177,7 +3214,7 @@
     var c = cntLoad(id);
     if (!c) { location.replace('#/inv'); return; }
     setBar(c.name, true, IC.chart, function () { go('inv/d/' + id); });
-    var inp = el('input'), run = 0, tm = 0, all = false;
+    var inp = el('input'), run = 0, tm = 0, all = false, SQ = [], sqBusy = false;
     inp.type = 'search'; inp.placeholder = L('امسح أو اكتب الرمز أو الاسم', 'Scan or type a code or name'); inp.setAttribute('enterkeyhint', 'go');
     var quick = el('button', 'chip' + (c.quick ? ' on' : ''), L('سريع: كل مسح +1', 'Quick: each scan +1'));
     quick.addEventListener('click', function () { c.quick = !c.quick; quick.classList.toggle('on', c.quick); cntSave(c); inp.focus(); });
@@ -3206,8 +3243,9 @@
     }
     drawBcLine();
     bcWatch(drawBcLine, alive);
-    if (canLink()) bcRun();   // links left from before (e.g. after signing in again)
-    add(view, add(el('div', 'search row'), inp, canScan() ? scanBtn(function (code) { if (code && alive()) lookup(latin(code).trim(), true, true); }) : null),
+    if (canLink()) bcRun();   // links left from before (e.g. after signing in again); bcRun waits for a pause
+    factsLater(c);
+    add(view, add(el('div', 'search row'), inp, canScan() ? scanBtn(function (code) { if (code && alive()) scanIn(latin(code).trim(), true); }) : null),
       add(el('div', 'card'), add(el('div', 'row'), el('div', 'grow', c.whName || c.wh), c.blind ? el('span', 'pill zero', L('جرد أعمى', 'Blind')) : null),
         cntWho(c) ? el('div', 'muted small', L('العادّ: ', 'Counted by: ') + cntWho(c)) : null, sum, bcLine),
       add(el('div', 'chips'), quick), pendBox, res, listH, list, more,
@@ -3223,58 +3261,108 @@
         add(ln, add(el('div', 'row'), el('div', 'grow', it.name), add(el('b', 'amt'), ltr(qty(it.counted)))),
           add(el('div', 'row muted small'), ltr(it.code), el('span', 'grow'),
             !c.blind && d != null ? add(el('span', 'pill ' + (d > 0 ? 'ok' : d < 0 ? 'bad' : 'zero')), ltr((d > 0 ? '+' : '') + qty(d))) : null,
-            it.sentNo ? el('span', 'pill', c.blind ? L('أُرسل', 'Sent') : it.sentNo === '=' ? L('مطابق', 'Matched') : L('في تسوية', 'Adjusted')) : null));
-        ln.addEventListener('click', function () { countSheet(c, it, drawList); });
+            it.sentNo ? el('span', 'pill', c.blind ? L('أُرسل', 'Sent') : it.sentNo === '=' ? L('مطابق', 'Matched') : L('في تسوية', 'Adjusted')) : null,
+            it.bc === 0 && canLink() ? el('span', 'pill bad', L('بلا باركود', 'No barcode')) : null));
+        ln.addEventListener('click', function () { countSheet(c, it, function () { drawList(); focusBack(c.cam); }); });
         list.appendChild(ln);
       });
       more.style.display = !all && rows.length > 50 ? '' : 'none';
       sum.textContent = qty(c.items.length) + L(' صنف معدود', ' items counted') + ' · ' + L('مجموع الكميات ', 'total quantity ') + qty(c.items.reduce(function (s, it) { return s + it.counted; }, 0));
     }
-    function found(it) {
+    function focusBack(cam) {   // after the camera, no keyboard popping up after each item; a barcode reader types into the box
+      if (cam) { var a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); return; }
+      setTimeout(function () { if (alive() && !document.body.classList.contains('sheet')) inp.focus(); }, 250);
+    }
+    // how: 'scan' (camera, barcode reader, or a code + Enter) or 'pick' (picked from the search). Quick mode adds 1
+    // for a scan only; an item picked by name opens its window (quantity, and its barcode if it has none).
+    function found(it, how, cam, t) {
       res.textContent = '';
       inp.value = '';
-      var lk = pend;
+      var lk = pend, viaBc = how === 'scan' && !!t && bcKey(t).toUpperCase() !== String(it.code).toUpperCase();
       setPend('');
-      if (c.quick && !lk) { bump(c, it, 1); drawList(); inp.focus(); return; }
-      countSheet(c, it, function () { drawList(); setTimeout(function () { inp.focus(); }, 250); }, lk);
+      c.cam = !!cam;
+      if (c.quick && !lk && how === 'scan') {
+        var x = bump(c, it, 1);
+        if (viaBc && x.bc !== 1 && x.bc !== 2) { x.bc = 1; cntSave(c); }
+        drawList(); focusBack(cam);
+        return;
+      }
+      if (SQ.length) { SQ = []; toast(L('امسح الصنف التالي بعد إغلاق هذه النافذة', 'Scan the next item after closing this window'), 2500); }
+      countSheet(c, it, function () { drawList(); focusBack(cam); }, lk, viaBc);
     }
-    function lookup(t, exact, cam) {
-      var my = ++run, qd = exact ? bcQueued(bcKey(t)) : null;
-      if (qd) { found({ code: qd.code, name: qd.name }); return; }   // linked here, maybe not in SMACC yet
+    function showRows(rows) {   // search results: no stock (blind count)
+      rows.slice(0, 30).forEach(function (it) {
+        var x = cntFind(c, it.code), card = itemRow(it, '', x ? add(el('span', 'pill'), document.createTextNode(L('معدود ', 'Counted ')), ltr(qty(x.counted))) : null);
+        card.addEventListener('click', function () { found(it, 'pick', c.cam); });
+        res.appendChild(card);
+      });
+    }
+    function failed(e) { res.textContent = ''; if (e && e.auth) showLogin(); else res.appendChild(note('bad', L('تعذر البحث', 'Search failed'))); }
+    /* Scans (camera, barcode reader, a code + Enter) are looked up one after another, in the order they came:
+       before build 16 a scan made while the one before was still being looked up in SMACC replaced it, and the
+       first was lost. A code or barcode found once is kept for this run of the app: scanning the same item again
+       (counting piece by piece) needs no SMACC call. */
+    function scanIn(t, cam) {
+      if (!t) return;
+      clearTimeout(tm); run++;   // a name search typed before is not wanted any more
+      SQ.push({ t: t, cam: !!cam });
+      nextScan();
+    }
+    function nextScan() {
+      if (!alive()) { SQ = []; return; }
+      if (sqBusy || !SQ.length) return;
+      var s = SQ.shift();
+      sqBusy = true;
+      exactFind(s.t, s.cam).then(function () { sqBusy = false; nextScan(); }, function () { sqBusy = false; nextScan(); });
+    }
+    function exactFind(t, cam) {
+      var k = bcKey(t), key = k.toUpperCase(), qd = bcQueued(k), x0 = cntFind(c, t) || cntFind(c, key), codeLike = /^[A-Za-z0-9\/-]+$/.test(k);
+      if (qd) { found({ code: qd.code, name: qd.name }, 'scan', cam, t); return Promise.resolve(); }   // linked here, maybe not in SMACC yet
+      if (HIT[key]) { found(HIT[key], 'scan', cam, t); return Promise.resolve(); }
+      if (x0) { found({ code: x0.code, name: x0.name }, 'scan', cam, t); return Promise.resolve(); }
       res.textContent = '';
       res.appendChild(spinner());
-      itemSearch(t, c.wh).then(function (rows) {
+      return itemSearch(t, '').then(function (rows) {
+        if (!alive()) return;
+        res.textContent = '';
+        var hit = rows.filter(function (r) { return r.code.toUpperCase() === key; })[0] || (rows.length === 1 ? rows[0] : null);
+        if (hit && codeLike) { HIT[key] = { code: hit.code, name: hit.name }; found(hit, 'scan', cam, t); return; }
+        if (hit) { found(hit, 'pick', cam, t); return; }   // a name typed + Enter, one item: its window
+        // an unknown barcode (from the camera, or 8-14 digits from a barcode reader): link it to the next item picked
+        if (!rows.length && canLink() && bcValid(k) && (cam || /^\d{8,14}$/.test(k))) { setPend(k); inp.value = ''; buzz(250); focusBack(cam); return; }
+        if (!cam && !inp.value) inp.value = t;   // taken out on Enter (a barcode reader's next scan must not be added to it)
+        if (!rows.length) { res.appendChild(note('warn', L('لا يوجد صنف بهذا الرمز أو الاسم: ', 'No item with this code or name: ') + t)); buzz(250); if (!cam) inp.select(); return; }
+        showRows(rows);
+      }, function (e) { if (alive()) failed(e); });
+    }
+    function search(t) {   // a name (or part of a code) being typed
+      var my = ++run;
+      res.textContent = '';
+      res.appendChild(spinner());
+      itemSearch(t, '').then(function (rows) {
         if (!alive() || my !== run) return;
         res.textContent = '';
-        var up = t.toUpperCase(), hit = rows.filter(function (r) { return r.code.toUpperCase() === up; })[0] || (exact && rows.length === 1 ? rows[0] : null);
-        if (exact && hit) { found(hit); return; }
-        // an unknown barcode (from the camera, or 8-14 digits from a barcode reader): link it to the next item picked
-        if (!rows.length && exact && canLink() && bcValid(bcKey(t)) && (cam || /^\d{8,14}$/.test(bcKey(t)))) { setPend(bcKey(t)); inp.value = ''; buzz(250); inp.focus(); return; }
-        if (!rows.length) { res.appendChild(note('warn', L('لا يوجد صنف بهذا الرمز أو الاسم: ', 'No item with this code or name: ') + t)); if (exact) { buzz(250); inp.select(); } return; }
-        rows.slice(0, 30).forEach(function (it) {
-          var x = cntFind(c, it.code), card = itemRow(it, c.blind ? '' : c.wh, x ? add(el('span', 'pill'), document.createTextNode(L('معدود ', 'Counted ')), ltr(qty(x.counted))) : null);
-          card.addEventListener('click', function () { found(it); });
-          res.appendChild(card);
-        });
-      }).catch(function (e) { if (!alive() || my !== run) return; res.textContent = ''; if (e && e.auth) showLogin(); else res.appendChild(note('bad', L('تعذر البحث', 'Search failed'))); });
+        if (!rows.length) { res.appendChild(note('warn', L('لا يوجد صنف بهذا الرمز أو الاسم: ', 'No item with this code or name: ') + t)); return; }
+        showRows(rows);
+      }, function (e) { if (alive() && my === run) failed(e); });
     }
     inp.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') return;
       e.preventDefault();
       clearTimeout(tm);
       var t = latin(inp.value).trim();
-      if (t) lookup(t, true);
+      if (t) { inp.value = ''; scanIn(t, false); }
     });
     inp.addEventListener('input', function () {
       clearTimeout(tm);
       var t = latin(inp.value).trim();
-      if (t.length < 2) { run++; res.textContent = ''; return; }
-      tm = setTimeout(function () { lookup(t, false); }, 600);   // a barcode reader types fast and ends with Enter
+      if (t.length < 2) { run++; if (!sqBusy) res.textContent = ''; return; }
+      tm = setTimeout(function () { search(t); }, 600);   // a barcode reader types fast and ends with Enter
     });
     drawList();
-    setTimeout(function () { inp.focus(); }, 150);
+    if (!c.cam) setTimeout(function () { inp.focus(); }, 150);
   }
-  function countSheet(c, it, after, link) {   // link: a scanned barcode SMACC did not know, for this item
+  function countSheet(c, it, after, link, viaBc) {   // link: a scanned barcode SMACC did not know, for this item; viaBc: found by its barcode
     var x = cntFind(c, it.code);
     openSheet(function (p) {
       var have = x ? x.counted : 0, n = numIn('', have ? '+ 0' : '0'), info = el('div', 'card');
@@ -3293,14 +3381,19 @@
         info,
         field(have ? L('أضف كمية، أو اكتب العدد كاملاً واضغط «تعيين»', 'Add a quantity, or type the full count and tap "Set"') : L('الكمية المعدودة', 'Counted quantity'), n));
       var done = function (set) {
+        // a barcode reader scanning while this window is open types the barcode here: not a quantity
+        if (/^\d{8,}$/.test(latin(n.value).replace(/[\s,]/g, ''))) { toast(L('هذا رقم باركود وليس كمية', 'That is a barcode, not a quantity'), 3000); buzz(300); n.value = ''; n.focus(); return; }
         var v = readNum(n);
         if (v == null || !(v >= 0) || (!set && v === 0)) { toast(L('اكتب كمية صحيحة', 'Type a valid quantity')); return; }
-        bump(c, it, v, set);
-        var b2 = bcB.input ? bcKey(bcB.input.value) : '';
+        var y = bump(c, it, v, set), b2 = bcB.input ? bcKey(bcB.input.value) : '';
+        // barcode known for the item: 2 linked from this phone, 1 has one in SMACC, 0 none (the count list shows "No barcode")
+        var bc = bcB.linked ? 2 : viaBc || (bcB.known && bcB.known.length) ? 1 : bcB.known ? 0 : y.bc;
+        if (bc !== y.bc && !(y.bc === 2 && bc !== 2)) { y.bc = bc; cntSave(c); }
         if (b2 && !bcSame(b2, bcB.linked)) {   // a barcode typed or scanned but not linked yet: link it too
           bcLink(it, b2, c.id).then(function (r) {
             toast(r.ok ? (r.already ? L('الباركود موجود على الصنف', 'The item already has this barcode') : L('سيُحفظ الباركود في SMACC: ', 'Saving the barcode in SMACC: ') + b2) : r.msg, r.ok ? 2200 : 6000);
             if (!r.ok) buzz(300);
+            else if (y.bc !== 2) { y.bc = 2; cntSave(c); }
           });
         }
         closeSheet();
@@ -3310,8 +3403,8 @@
       else p.appendChild(btnOf('', L('حفظ', 'Save'), function () { done(true); }));
       n.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); done(!have); } });
       bcB = barcodeBox(p, it, c.id, link);
-      if (x) {
-        var armed = 0, del = btnOf('ghost', L('حذف من الجرد', 'Remove from the count'), function () {
+      if (x && !x.sentNo) {   // an item counted by mistake, not sent yet (the count itself cannot be deleted)
+        var armed = 0, del = btnOf('ghost', L('حذف هذا الصنف من الجرد', 'Remove this item from the count'), function () {
           if (Date.now() - armed > 4000) { armed = Date.now(); del.textContent = L('اضغط مرة أخرى للحذف', 'Tap again to remove'); return; }
           c.items.splice(c.items.indexOf(x), 1);
           cntSave(c);
@@ -3320,7 +3413,7 @@
         });
         p.appendChild(del);
       }
-      setTimeout(function () { n.focus(); }, 200);
+      setTimeout(function () { if (document.body.classList.contains('sheet') && n.isConnected) n.focus(); }, 200);   // not after a quick save: the keyboard would come up
     });
   }
   function screenFinish(c, id) {   // a blind count's end: what was counted, export, send; no SMACC figures
@@ -3332,22 +3425,30 @@
     kv(sumC, L('أصناف معدودة', 'Items counted'), qty(c.items.length), true);
     kv(sumC, L('مجموع الكميات', 'Total quantity'), qty(total), true);
     if (c.sent.length) kv(sumC, L('أُرسل في التسويات', 'Sent in adjustments'), c.sent.map(function (s) { return s.no || '?'; }).join(' · '), true);
+    var noBc = c.items.filter(function (it) { return it.bc === 0; }).length;
+    if (noBc && canLink()) kv(sumC, L('بلا باركود في SMACC', 'No barcode in SMACC'), qty(noBc), true);
     var rows = c.items.slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
     rows.slice(0, 300).forEach(function (it) {
       add(list, add(el('div', 'line'),
         add(el('div', 'row'), el('div', 'grow', it.name), add(el('b', 'amt'), ltr(qty(it.counted)))),
-        add(el('div', 'row muted small'), ltr(it.code), el('span', 'grow'), it.sentNo ? el('span', 'pill', L('أُرسل', 'Sent')) : null)));
+        add(el('div', 'row muted small'), ltr(it.code), el('span', 'grow'), it.bc === 0 && canLink() ? el('span', 'pill bad', L('بلا باركود', 'No barcode')) : null,
+          it.sentNo ? el('span', 'pill', L('أُرسل', 'Sent')) : null)));
     });
     if (rows.length > 300) list.appendChild(el('div', 'muted small', L('أول 300 صنف؛ الكل في ملف Excel', 'First 300 items; all of them in the Excel file')));
     list.style.display = rows.length ? '' : 'none';
     acts.appendChild(btnOf('ghost', L('تصدير Excel', 'Export (Excel)'), function () { cntCsv(c); }));
     if (can('stockadjustmentpage') && left) acts.appendChild(btnOf('', L('إرسال الجرد إلى SMACC كتسوية مخزون', 'Send the count to SMACC as a stock adjustment') + ' (' + left + ')', function () { go('new/sa/' + id); }));
-    var armed = 0, del = btnOf('ghost', L('حذف هذا الجرد من الجوال', 'Delete this count from the phone'), function () {
-      if (Date.now() - armed > 4000) { armed = Date.now(); del.textContent = L('اضغط مرة أخرى للحذف', 'Tap again to delete'); return; }
-      cntDrop(id);
-      location.replace('#/inv');
-    });
-    acts.appendChild(del);
+    // a count cannot be deleted (owner, build 16: "they shouldnt be able to delete the counting"); only one with
+    // nothing counted in it yet (started by mistake: it would hide stock on this phone for 3 days)
+    if (!c.items.length) {
+      var armed = 0, del = btnOf('ghost', L('حذف هذا الجرد الفارغ', 'Delete this empty count'), function () {
+        if (Date.now() - armed > 4000) { armed = Date.now(); del.textContent = L('اضغط مرة أخرى للحذف', 'Tap again to delete'); return; }
+        if (c.items.length) return;
+        cntDrop(id);
+        location.replace('#/inv');
+      });
+      acts.appendChild(del);
+    }
     add(view, note('ok', L('جرد أعمى: كمية SMACC والفروقات لا تظهر في التطبيق. تظهر في تسوية المخزون في SMACC بعد الحفظ.', 'Blind count: SMACC\'s quantities and the differences are not shown in the app. They show in SMACC\'s stock adjustment after saving.')),
       sumC, el('h2', null, L('المعدود', 'Counted') + ' (' + rows.length + ')'), list, acts);
   }
@@ -3400,12 +3501,6 @@
         btnOf('ghost', L('تصدير Excel', 'Export (Excel)'), function () { cntCsv(c); }));
       var toSend = c.items.filter(function (it) { var d = diffOf(it); return !it.sentNo && (d == null || d !== 0); }).length;
       if (can('stockadjustmentpage') && toSend) acts.appendChild(btnOf('', L('إرسال الفروقات إلى SMACC كتسوية مخزون', 'Send the differences to SMACC as a stock adjustment') + ' (' + toSend + ')', function () { go('new/sa/' + id); }));
-      var armed = 0, del = btnOf('ghost', L('حذف هذا الجرد من الجوال', 'Delete this count from the phone'), function () {
-        if (Date.now() - armed > 4000) { armed = Date.now(); del.textContent = L('اضغط مرة أخرى للحذف', 'Tap again to delete'); return; }
-        cntDrop(id);
-        location.replace('#/inv');
-      });
-      acts.appendChild(del);
     }
     function refreshSys(onlyMissing) {   // SMACC's quantity in hand now, one item at a time
       if (busy) return;
