@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
@@ -521,7 +522,14 @@ class MainActivity : AppCompatActivity() {
 
         /** A file the app's screen made (a stock count as CSV): saved in Downloads, then offered to share. */
         @JavascriptInterface
-        fun saveFile(name: String, mime: String, text: String): Boolean {
+        fun saveFile(name: String, mime: String, text: String): Boolean = saveBytes(name, mime, text.toByteArray(Charsets.UTF_8))
+
+        /** The same for a file that is not text (a stock count as .xlsx with pictures), handed over as base64. */
+        @JavascriptInterface
+        fun saveFile64(name: String, mime: String, data: String): Boolean =
+            try { saveBytes(name, mime, Base64.decode(data, Base64.DEFAULT)) } catch (e: IllegalArgumentException) { false }
+
+        private fun saveBytes(name: String, mime: String, bytes: ByteArray): Boolean {
             if (!isAppPage(w)) return false
             val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80)
             return try {
@@ -530,7 +538,7 @@ class MainActivity : AppCompatActivity() {
                     put(MediaStore.Downloads.MIME_TYPE, mime)
                 }
                 val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
-                contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: return false
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return false
                 runOnUiThread {
                     toast(getString(R.string.file_saved, safe))
                     try {

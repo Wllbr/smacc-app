@@ -47,7 +47,7 @@ fills a new invoice with the quotation's customer, branch, salesperson and items
 **Stock count, adjustments, opening stock.** Stock count (جرد المخزون): pick the branch, scan or type
 codes; quick mode adds 1 per scan; SMACC's quantity is never shown. "Not counted yet" (لم يُعدّ بعد) lists the
 branch's items with stock that this phone has not counted, by section. A quantity of 200 or more is asked
-about: pieces or cartons. "Finish and send to the office" makes an Excel (CSV) file with each item's count and
+about: pieces or cartons. "Finish and send to the office" makes an Excel file with each item's count and
 time; the phone saves nothing in SMACC. The adjustments list shows SMACC's adjustments. Opening
 stock (مخزون أول المدة) enters each item's quantity per unit and cost through SMACC's own page, and can
 take quantities from a count. Counts stay on the phone until deleted. Items with no barcode: find the item by

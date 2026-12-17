@@ -254,7 +254,7 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
   gonna be reported in the app that it got added while counting"; for new items the owner chose "Record for the
   office" over creating item cards in SMACC from the phone, which has no recording and would need code, group, unit,
   prices and VAT group):
-  - Second barcode: `barcodeBox` `box.ok(v)`: an item with a barcode (SMACC's, or linked from this phone) gets a
+  - (until build 18) Second barcode: `barcodeBox` `box.ok(v)`: an item with a barcode (SMACC's, or linked from this phone) gets a
     warning naming it; the same barcode/Save tapped again within 15 s adds it as a second one. Same barcode on the
     item = "already", another item's barcode = refused (as before).
   - Items not in SMACC: `c.news` [{id, name, bc, counted, pic (JPEG ≤ 15 KB via ZodForm.shrinkImage), t, by, code,
@@ -316,6 +316,25 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
     a real employee login: if SMACC gives them no branch list at all, counting works and only the list shows an error.
   - Not asked for / not built: a second count of suspicious items (proposal 2); joining counts of several phones.
   - Tested on a stand-in (1,200 items; refused tree call; one failing call; barcode-coded item; scanning during the read).
+- Build 19 / iPhone 1.0.2 (2026-12-18, owner the evening before counting فرع البلدية: "can it include the images of the items that were
+  counted but not found on smacc", "we just need the barcode added once scanned in the background no need to click link"):
+  - **Barcodes are linked by the scan itself** (`bcLink` queues at once, no check first, no button, no second tap for a second barcode;
+    the build 17 `box.ok` warning is gone). Unknown barcode → item picked by name: linked too, 3 s with an undo (`linkTop`, `hold`).
+    Why it "sometimes did not link": `bcRun` waited for 4 s without a touch while counting, with no limit, so somebody counting
+    without a pause never got one saved. Now: a 1 s pause, at most 5 s, then it goes; SMACC's item card page is opened when the
+    count opens (`bcWarm`) and kept for the count; waiting links go on by themselves on every screen (8 s timer, app coming back,
+    app restarted); a failed one is tried again after 4, 20, 60 s (SMACC is read first, so never twice).
+  - **SMACC takes a barcode on one item only** ("باركود يجب أن تكون فريدة": `UniqueValue` on INV_ItemCardCodesExtended; dry run on the live page
+    17/12/2026: 020003's barcode refused on 020004). The owner wanted it on both: not possible, so `st: 'dup'` keeps both items
+    (`oc`, `on`), the count goes on, scanning it again asks which of the two (`bcTwo`), and the file lists it first.
+  - Logins that may not change items: no item card right (`canLink`) or no تحديث button on it (`noEdit`, remembered 12 h) → `st: 'office'`:
+    noted in the file only. The barcode box shows in every count now, for every login.
+  - **Real .xlsx with pictures** (`xlsxOf`, no library: stored zip + XML; `cntFile` replaces the CSV): sheets ملخص, المعدود, غير موجود في SMACC
+    (photo in the row), الباركود (on two items first, then for the office, then saved), لم يُعدّ. Codes are text, times are real dates, right-to-left.
+    New native call `ZodAndroid.saveFile64(name, mime, base64)` (Android + iPhone shell).
+  - A photo still being made small when "save" is tapped is waited for (it was lost before).
+  - Tested on the stand-in (non-stop touching, undo, on another item, refused edit, failing calls, restart while saving) and the file in
+    real Excel; SMACC's search answers for a free / taken / unit-code barcode read live. Not run on a phone; SMACC's Save not pressed by us.
 
 ## iPhone version (free, in Safari; first built 2026-12-10, version 1.0.0)
 The owner asked for iPhones without Apple's $99 a year. `iphone/` holds the same screens as one user script for

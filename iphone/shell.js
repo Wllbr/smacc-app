@@ -171,6 +171,12 @@ function zodShell(ZOD) {
     a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
   }
+  function shareOut(f) {
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      navigator.share({ files: [f] }).catch(function (e) { if (!e || e.name !== 'AbortError') saveAs(f); });
+    } else saveAs(f);
+    return true;
+  }
   var BRIDGE = {
     iphone: true,
     version: function () { return ZOD.version + ' iPhone'; },
@@ -178,11 +184,12 @@ function zodShell(ZOD) {
     expectLogin: function () { ses('zodapp|expect', String(now())); },
     scan: function () { ZOD.scan.open({ lang: lang, done: function (code) { if (window.__scanned) window.__scanned(code); } }); },
     saveFile: function (name, mime, text) {   // iPhone's share list: Files, WhatsApp, email…
-      var f = new File([text], name, { type: mime });
-      if (navigator.canShare && navigator.canShare({ files: [f] })) {
-        navigator.share({ files: [f] }).catch(function (e) { if (!e || e.name !== 'AbortError') saveAs(f); });
-      } else saveAs(f);
-      return true;
+      return shareOut(new File([text], name, { type: mime }));
+    },
+    saveFile64: function (name, mime, data) {   // a file that is not text (a stock count as .xlsx with pictures)
+      var b = atob(data), u = new Uint8Array(b.length);
+      for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+      return shareOut(new File([u], name, { type: mime }));
     },
     printPage: function (p) {
       if (String(p).indexOf('/Inventory/PrintReport.aspx?') !== 0) return;
