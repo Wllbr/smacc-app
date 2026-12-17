@@ -8,6 +8,8 @@ It follows manifest.json's content_scripts the way Chrome does:
   cust.js   document_idle,  top frame
   zod.js    document_idle,  top frame, invoice / return pages
   tools.js  document_idle,  top frame, item card / invoice pages, page world
+  stock.js  document_idle,  all frames, Inventory pages, page world: no document may make stock minus
+            (from app/src/main/assets/app/stock.js, see build_stock.py)
 Scripts written for Chrome's isolated world get a stand-in `chrome` object (android-js/chrome-shim.js).
 
 To update the app with a new version of the extension: replace extension/ and push; the GitHub
@@ -73,6 +75,11 @@ if (TOP) {
     }
   });
 }
+/* ---- stock.js (the app's hidden form page gets it from form.js, with the message in the app) ---- */
+if (window.name !== 'zod-app-form' && /^\\/inventory\\//i.test(PATH)) idle(function () {
+  window.__zodNoMinusHost = window.__zodNoMinusHost || {};
+  %(stock)s
+});
 })();
 """ % {
     "ver": manifest.get("version", "?"),
@@ -84,6 +91,7 @@ if (TOP) {
     "cust": isolated("cust.js"),
     "zod": isolated("zod.js"),
     "tools": page_world("tools.js"),
+    "stock": "%s\n  run('stock.js', window.ZOD_STOCK);" % read(ROOT / "app" / "src" / "main" / "assets" / "app" / "stock.js"),
 }
 
 OUT.parent.mkdir(parents=True, exist_ok=True)

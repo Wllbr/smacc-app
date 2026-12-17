@@ -273,6 +273,14 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
     recorded with the barcode, scanned again → its window, name not found → recorded with the name, SMACC barcode
     refused → "Count this item", gallery photo 22 KB → 4 KB + thumbnail, 0 refused, office creates → found by
     barcode, no-barcode one picked by hand, Excel columns/section, send screen note, Items screen stock still hidden.
+- Build 18 / iPhone 1.0.1 (2026-12-15, owner: "i dont want any minuses on smacc", "make sure we prevent this in 2027"):
+  **no minus stock**. `assets/app/stock.js` = the PC add-on's stock.js as `window.ZOD_STOCK` (made by `tools/build_stock.py`; never
+  edit it here). form.js runs it inside the hidden SMACC page (`patch()`, a script element; `w.__zodNoMinusHost.say` -> `F.minus`);
+  F.save reads the items' stock ahead (`ahead()`, at most 5 s), presses Save, and returns `{ok:false, minus}` when SMACC was stopped
+  at CollectGrid (nothing sent); app.js `minusMsg` words it (no numbers while a count is open, nor for adjustments). build_bundle.py also
+  runs it on SMACC's own pages in the Android app. Not covered: opening stock screen.
+  Dry run on live SMACC 15/12 (transfer form, save steps answered in the page): stopped when the stock was gone, all four steps reached
+  when it was there. **Not on a phone yet; real Save not pressed.**
 - Still opening SMACC's own web screen: editing a saved document, and the login page only for an SMS
   code / picture code.
 - `extension/` + `android-js/` + `tools/build_bundle.py`: the Chrome extension bundled into
@@ -281,6 +289,33 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
   Generic (finds the visible password box); **untested**, the login page's structure has not been seen.
 - Recorder: Settings → "Record for Claude" logs every XHR/fetch on SMACC pages (not login pages) to
   Downloads as `smacc-recording-<time>.txt` (JSON lines: url, body, status, res cut at 30,000 chars).
+- Build 18, stock count part (2026-12-17, the evening before counting فرع البلدية; owner chose "1,3,4" of four proposals,
+  after the problems of the فرع الإنارة count):
+  - **"لم يُعدّ بعد" / Not counted yet** (`#/inv/l/<id>`, `screenLeft`, button on the count screen, number on the finish
+    screen): the branch's items with stock not counted on this phone, names only (blind). Read once per count in the
+    background, in pauses of the scanning (`expRead`, `expAuto`), kept in `zodapp|exp|<id>` as
+    `{ t, cats, items: [[code, name, section]], al }` with no quantities. Source: `ItemCardMasterPage.aspx/
+    GetItemsByParentCode { 'parentCode' : '' | 'NN', 'pageType' : '1', 'warehouseCode' }` ('' = the sections, SubItemSupport
+    true; 41 calls, ~6 MB, 12 s on the PC for 5,231 items). If that call is refused (a login without the item card page),
+    the same list comes from `AutoCompleteSmartCodeNameSearch` with 5-digit code prefixes (100 rows at most per answer;
+    ~720 short calls, 140 s on the PC). Both read on the live SMACC 17/12/2026 (read only).
+  - 21 items have a barcode as their unit code (`ItemUnitCode` ≠ `ItemCode`): the item search returns that barcode as the
+    code. `al` maps it back (`realCode`), so a scanned item is its item in the count, the list and the file.
+  - Sections are chosen per count (`c.cats`); "غير موجود" on a row tapped twice = counted 0 (`z: 1`); 0 typed in the item
+    window is asked again too, so 0 always means "looked for, not there".
+  - **Counts go to the office, not into SMACC**: `SEND_ADJ = false` switches off "send as a stock adjustment" (screens
+    kept; `#/new/sa/<id>` goes to the finish screen; `factsLater` off). "Finish and send to the office" saves + shares the
+    CSV and closes the count (`c.done`): then stock shows again on the phone (`countOpen`), nothing can be changed, and
+    "متابعة العدّ" opens it again (`c.re`, said in the file; `sq` = quantity in the first file, changes after it are noted).
+  - CSV: per item the time first counted (`t0`) and last changed (`t`), notes (looked for / cartons / large number
+    confirmed / changed after the first file), then the items with stock not counted (no quantities).
+  - **Large number**: 200 or more typed (`BIG`, the same for every item so it says nothing about SMACC's quantity) → "pieces
+    or cartons?"; cartons asks pieces per carton, saves pieces and keeps "10 × 100" in `box`.
+  - Logins held to one branch / without stock rights (owner's question the same evening): a count needs no stock right
+    any more; their own branch is preselected and another one can be chosen after a warning (before: fixed). Never tried with
+    a real employee login: if SMACC gives them no branch list at all, counting works and only the list shows an error.
+  - Not asked for / not built: a second count of suspicious items (proposal 2); joining counts of several phones.
+  - Tested on a stand-in (1,200 items; refused tree call; one failing call; barcode-coded item; scanning during the read).
 
 ## iPhone version (free, in Safari; first built 2026-12-10, version 1.0.0)
 The owner asked for iPhones without Apple's $99 a year. `iphone/` holds the same screens as one user script for

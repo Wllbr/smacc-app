@@ -29,7 +29,7 @@ version = read(IOS / "VERSION").strip()
 html = read(APP / "index.html")
 head = re.search(r"<head>(.*?)</head>", html, re.S).group(1)
 body = re.search(r"<body>(.*?)</body>", html, re.S).group(1)
-assert re.findall(r'<script src="([^"]+)"', body) == ["form.js", "app.js"], "index.html loads other scripts"
+assert re.findall(r'<script src="([^"]+)"', body) == ["stock.js", "form.js", "app.js"], "index.html loads other scripts"
 assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', head) == ["app.css"], "index.html loads other styles"
 head = re.sub(r"\s*<link rel=\"stylesheet\"[^>]*>", "", head)
 head += '<meta name="theme-color" content="#1565c0"><meta name="format-detection" content="telephone=no">'
@@ -62,6 +62,8 @@ zodShell({{
   body: {js(body)},
   css: {js(read(APP / "app.css") + read(IOS / "iphone.css"))},
   run: function () {{
+/* ---- app/src/main/assets/app/stock.js ---- */
+{read(APP / "stock.js")}
 /* ---- app/src/main/assets/app/form.js ---- */
 {read(APP / "form.js")}
 /* ---- app/src/main/assets/app/app.js ---- */

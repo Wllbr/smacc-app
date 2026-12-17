@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZOD SMACC
 // @namespace    https://github.com/Wllbr/smacc-app
-// @version      1.0.0
+// @version      1.0.1
 // @description  ZOD SMACC app for iPhone: open https://sa5.smacc.com/zod-app/
 // @match        https://*.smacc.com/*
 // @run-at       document-start
@@ -618,12 +618,385 @@ function zodShell(ZOD) {
 }
 
 zodShell({
-  version: "1.0.0",
+  version: "1.0.1",
   scan: ZodScan,
   head: "\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover\">\n<title>ZOD SMACC<\/title>\n<meta name=\"theme-color\" content=\"#1565c0\"><meta name=\"format-detection\" content=\"telephone=no\">",
   body: "\n<div id=\"app\">\n  <header id=\"bar\"><button id=\"back\" aria-label=\"back\"><\/button><h1 id=\"title\"><\/h1><button id=\"act\"><\/button><\/header>\n  <main id=\"view\"><\/main>\n  <nav id=\"tabs\"><\/nav>\n<\/div>\n<div id=\"sheet-bg\"><\/div>\n<section id=\"sheet\"><div id=\"sheet-grip\"><\/div><div id=\"sheet-body\"><\/div><\/section>\n<div id=\"toast\"><\/div>\n",
-  css: ":root {\n  --acc: #1565c0; --acc-soft: #e3eefb; --on-acc: #fff;\n  --bg: #f3f5f8; --card: #fff; --text: #17212b; --muted: #6b7885; --line: #e3e8ee;\n  --ok: #1b7f3b; --bad: #c62828; --warn: #b26a00;\n  --fs: 15px;\n}\nhtml.dark {\n  --bg: #0f1418; --card: #1a2229; --text: #e8eef3; --muted: #93a1ad; --line: #2a343d; --acc-soft: #1d2f45;\n  --ok: #5fd08a; --bad: #ff8a80; --warn: #ffc56b;\n}\n* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }\nhtml, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);\n  font: var(--fs)/1.45 system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans Arabic\", sans-serif; overscroll-behavior: none; }\nbutton, input, select, textarea { font: inherit; color: inherit; }\nbutton { border: 0; background: none; padding: 0; cursor: pointer; }\nbdi, .num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }\n\n#app { display: flex; flex-direction: column; height: 100%; }\n#bar { display: flex; align-items: center; gap: 4px; height: 54px; padding: 0 8px; background: var(--acc); color: var(--on-acc); flex: none; }\n#bar h1 { flex: 1; margin: 0; padding: 0 8px; font-size: 1.15em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n#bar button { width: 42px; height: 42px; border-radius: 50%; color: inherit; display: flex; align-items: center; justify-content: center; }\n#bar button:active { background: rgba(255,255,255,.18); }\n#bar button:empty { visibility: hidden; }\n#bar svg, #tabs svg, .tile svg { width: 24px; height: 24px; fill: currentColor; }\nhtml[dir=rtl] #back svg { transform: scaleX(-1); }\n\n#view { flex: 1; overflow-y: auto; padding: 12px 12px 24px; -webkit-overflow-scrolling: touch; }\n#tabs { display: flex; flex: none; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }\n#tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 6px; color: var(--muted); font-size: .74em; }\n#tabs button.on { color: var(--acc); font-weight: 600; }\n#tabs button.on svg { background: var(--acc-soft); border-radius: 14px; padding: 3px 16px; width: 56px; height: 30px; }\n#tabs svg { height: 30px; padding: 3px 0; }\n\n.card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }\n.card:active.tap { background: var(--acc-soft); }\nh2 { font-size: .86em; color: var(--muted); font-weight: 600; margin: 16px 4px 8px; }\n.muted { color: var(--muted); }\n.small { font-size: .86em; }\n.row { display: flex; align-items: center; gap: 10px; }\n.grow { flex: 1; min-width: 0; }\n.clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.amt { font-weight: 700; font-size: 1.05em; white-space: nowrap; }\n.pill { display: inline-block; padding: 1px 9px; border-radius: 20px; background: var(--acc-soft); color: var(--acc); font-size: .8em; font-weight: 600; }\n.pill.ok { background: rgba(27,127,59,.13); color: var(--ok); }\n.pill.zero { background: var(--line); color: var(--muted); }\n.pill.bad { background: rgba(198,40,40,.13); color: var(--bad); }\n\n.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }\n.stat { background: var(--card); border-radius: 14px; padding: 12px 14px; }\n.stat b { display: block; font-size: 1.3em; margin-top: 2px; }\n.stat.big { grid-column: 1 / -1; background: var(--acc); color: var(--on-acc); }\n.stat.big .muted { color: rgba(255,255,255,.8); }\n.stat.big b { font-size: 1.7em; }\n\n.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }\n.tile { background: var(--card); border-radius: 14px; padding: 14px 6px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: .86em; min-height: 92px; }\n.tile:active { background: var(--acc-soft); }\n.tile i { width: 44px; height: 44px; border-radius: 13px; background: var(--acc-soft); color: var(--acc); display: flex; align-items: center; justify-content: center; }\n.tile.main { grid-column: 1 / -1; flex-direction: row; justify-content: center; min-height: 0; padding: 14px; background: var(--acc); color: var(--on-acc); font-size: 1.05em; font-weight: 600; }\n.tile.main i { background: rgba(255,255,255,.2); color: #fff; width: 36px; height: 36px; }\n\n.search { position: sticky; top: -12px; z-index: 2; margin: -12px -12px 10px; padding: 10px 12px; background: var(--bg); }\n.search input { width: 100%; height: 46px; border-radius: 23px; border: 1px solid var(--line); background: var(--card); padding: 0 18px; outline: none; font-size: 16px; }\n.search input:focus { border-color: var(--acc); }\n.chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -12px 10px; padding: 0 12px; scrollbar-width: none; }\n.chips::-webkit-scrollbar { display: none; }\n.chip { flex: none; padding: 7px 14px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); font-size: .9em; white-space: nowrap; }\n.chip.on { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 600; }\n\n.btn { display: block; width: 100%; padding: 13px; border-radius: 12px; background: var(--acc); color: var(--on-acc); font-weight: 600; text-align: center; margin-top: 10px; }\n.btn.ghost { background: var(--acc-soft); color: var(--acc); }\n.btn:active { opacity: .8; }\n.center { text-align: center; padding: 34px 16px; color: var(--muted); }\n.spin { width: 28px; height: 28px; margin: 26px auto; border: 3px solid var(--line); border-top-color: var(--acc); border-radius: 50%; animation: sp .8s linear infinite; }\n@keyframes sp { to { transform: rotate(360deg); } }\n\n.kv { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); }\n.kv:last-child { border-bottom: 0; }\n.kv span:first-child { color: var(--muted); flex: none; }\n.kv span:last-child { text-align: end; font-weight: 500; word-break: break-word; }\n.kv a { color: var(--acc); text-decoration: none; }\n\n.bars { display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 8px; }\n.bars div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; min-width: 0; }\n.bars u { display: block; width: 100%; max-width: 34px; background: var(--acc); border-radius: 5px 5px 0 0; min-height: 2px; }\n.bars span { font-size: .66em; color: var(--muted); white-space: nowrap; }\n\n.set { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); }\n.set:last-child { border-bottom: 0; }\n.set select { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 7px 10px; max-width: 55%; }\n.sw { position: relative; width: 48px; height: 28px; border-radius: 14px; background: var(--line); flex: none; transition: background .15s; }\n.sw::after { content: \"\"; position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }\n.sw.on { background: var(--acc); }\nhtml[dir=rtl] .sw.on::after { transform: translateX(-20px); }\nhtml[dir=ltr] .sw.on::after { transform: translateX(20px); }\n.dots { display: flex; gap: 10px; }\n.dots button { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; }\n.dots button.on { border-color: var(--text); }\n\n#sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }\n#sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88%; background: var(--bg); border-radius: 20px 20px 0 0; transform: translateY(105%); transition: transform .22s ease-out; z-index: 11; display: flex; flex-direction: column; }\n#sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 9px auto 3px; flex: none; }\n#sheet-body { overflow-y: auto; padding: 8px 14px calc(18px + env(safe-area-inset-bottom)); }\nbody.sheet #sheet-bg { opacity: 1; pointer-events: auto; }\nbody.sheet #sheet { transform: none; }\n#sheet h3 { margin: 6px 2px 10px; font-size: 1.15em; }\n\n#toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: #263238; color: #fff; padding: 9px 16px; border-radius: 10px; font-size: .9em; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; max-width: 90%; text-align: center; }\n#toast.on { opacity: 1; }\n\n/* one document: item lines */\n.lines .line { padding: 10px 0; border-bottom: 1px solid var(--line); }\n.lines .line:first-child { padding-top: 0; }\n.lines .line:last-child { border-bottom: 0; padding-bottom: 0; }\n.lines .line > .row:first-child .grow { font-weight: 500; }\n.lines .line .muted { margin-top: 2px; }\n\n/* sign in */\nbody.login #tabs { display: none; }\n.signin { max-width: 440px; margin: 18px auto 0; padding: 22px 18px 18px; }\n.signin .brand { font-size: 1.5em; font-weight: 700; color: var(--acc); text-align: center; }\n.signin > .muted { text-align: center; margin-bottom: 8px; }\n.signin label { display: block; margin: 14px 2px 6px; font-size: .9em; color: var(--muted); }\n.signin input { width: 100%; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 0 14px; outline: none; font-size: 16px; }\n.signin input:focus { border-color: var(--acc); }\n.signin .pw { position: relative; }\n.signin .pw input { padding-right: 70px; }\n.signin .eye { position: absolute; top: 0; bottom: 0; right: 6px; padding: 0 10px; color: var(--acc); font-size: .9em; font-weight: 600; }\n.signin .err { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(198,40,40,.1); color: var(--bad); font-size: .92em; }\n.signin .set { border-bottom: 0; margin-top: 6px; }\n.signin + .btn { max-width: 440px; margin-left: auto; margin-right: auto; }\n\n/* making a document */\n.kv.tap { cursor: pointer; align-items: center; }\n.kv.tap:active { background: var(--acc-soft); }\n.kv.tap > span:last-child { color: var(--acc); }\n.kv.tap > span:last-child .muted { color: var(--muted); font-weight: 400; }\n.fld { display: block; padding: 10px 0 4px; }\n.fld > span { display: block; margin: 0 2px 6px; font-size: .9em; color: var(--muted); }\n.fld input, .fld select, .fld textarea { width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 10px 14px; outline: none; font-size: 16px; }\n.fld textarea { min-height: 70px; resize: vertical; }\n.fld input:focus, .fld select:focus, .fld textarea:focus { border-color: var(--acc); }\n.sinput { width: 100%; height: 46px; border-radius: 23px; border: 1px solid var(--line); background: var(--card); padding: 0 18px; outline: none; font-size: 16px; margin-bottom: 10px; }\n.sinput:focus { border-color: var(--acc); }\n.step { display: flex; align-items: center; gap: 2px; flex: none; direction: ltr; }\n.step button { width: 34px; height: 34px; border-radius: 50%; background: var(--acc-soft); color: var(--acc); font-size: 1.25em; font-weight: 700; line-height: 1; }\n.step button:disabled { opacity: .35; }\n.step b { min-width: 36px; text-align: center; }\n.note { margin: 10px 0; padding: 10px 12px; border-radius: 10px; font-size: .92em; white-space: pre-line; }\n.note.bad { background: rgba(198,40,40,.1); color: var(--bad); }\n.note.warn { background: rgba(178,106,0,.12); color: var(--warn); }\n.note.ok { background: rgba(27,127,59,.12); color: var(--ok); }\n.lines .line.err > .row:first-child .grow { color: var(--bad); }\n.lines .line .pill { margin-top: 4px; }\n.row2 { display: flex; gap: 10px; }\n.row2 .btn { flex: 1; }\n.btn:disabled { cursor: default; }\n.done-mark { width: 64px; height: 64px; margin: 10px auto 4px; border-radius: 50%; background: rgba(27,127,59,.14); color: var(--ok); font-size: 36px; font-weight: 700; display: flex; align-items: center; justify-content: center; }\n.center-t { text-align: center; }\n#sheet h3.center-t { margin-bottom: 4px; }\n.link { color: var(--acc); cursor: pointer; }\n\n/* customers, cost, counting */\n.cmeta { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 3px; }\n.cmeta .hit { color: var(--acc); font-weight: 600; }\n.row.wrap { flex-wrap: wrap; row-gap: 2px; }\n.cost { margin-inline-start: 4px; }\n.cost.bad { color: var(--bad); font-weight: 600; }\n.okc { color: var(--ok); font-weight: 600; }\n.badc { color: var(--bad); font-weight: 600; }\n.fixed { font-weight: 600; text-align: end; }\n.fixed .muted { font-weight: 400; }\n.pre { white-space: pre-line; }\n.search.row { display: flex; gap: 8px; align-items: center; }\n.search.row input { flex: 1; min-width: 0; }\n.scan { width: 46px; height: 46px; border-radius: 50%; background: var(--acc); color: var(--on-acc); flex: none; display: flex; align-items: center; justify-content: center; }\n.scan svg { width: 24px; height: 24px; fill: currentColor; }\n.row > .sinput { margin-bottom: 10px; }\n.row > .scan { margin-bottom: 10px; }\n.row2 .btn.ghost, .row2 .btn { margin-top: 10px; }\n.lines .line.tap { cursor: pointer; }\n.lines .line.tap:active { background: var(--acc-soft); }\n/* barcode linking (count) */\n.bcrow { display: flex; gap: 8px; align-items: center; margin: 6px 0; }\n.bcrow input { flex: 1; min-width: 0; height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; padding: 0 12px; font-size: 16px; outline: none; }\n.bcrow input:focus { border-color: var(--acc); }\n.bcrow .chip { height: 46px; }\n/* build 12: smoother taps and scrolling */\nhtml { touch-action: manipulation; }   /* no wait for a double tap */\n#view, #sheet-body { overscroll-behavior: contain; }\n#view .card.tap, .lines .line.tap { content-visibility: auto; contain-intrinsic-size: auto 76px; }   /* long lists: rows off screen are not drawn */\n.btn.wait { opacity: .65; }\n.linkish { display: block; padding: 6px 0 0; background: none; border: 0; color: var(--acc); text-decoration: underline; text-align: start; font-size: .88em; }\n.bchave { margin-top: 8px; line-height: 1.8; }\n#sheet h4 { margin: 16px 2px 4px; font-size: 1em; }\n/* build 14: the item's picture (SMACC's item card picture) */\n.picbox { text-align: center; }\n.picbox .itempic { display: block; margin: 0 auto 6px; max-width: 100%; max-height: 180px; object-fit: contain; border-radius: 8px; background: #fff; }\n.picbox .row { text-align: start; margin-top: 6px; }\n.nthumb { width: 38px; height: 38px; object-fit: cover; border-radius: 6px; margin-inline-end: 8px; flex: none; background: #fff; }\n\n/* ---------- iPhone (Safari) ---------- */\nhtml.ios { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }\nhtml.ios, html.ios body { height: 100%; overflow: hidden; }\nhtml.ios body { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100%; }\nhtml.ios #app { height: calc(100% - var(--kb, 0px)); }\nhtml.ios #bar { height: calc(54px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }\nhtml.ios.kb #tabs { display: none; }\nhtml.ios #sheet { bottom: var(--kb, 0px); max-height: calc((100% - var(--kb, 0px)) * .9); }\nhtml.ios #toast { bottom: calc(84px + var(--kb, 0px)); }\nhtml.ios button, html.ios .tap { touch-action: manipulation; -webkit-touch-callout: none; }\n\n.zscan { position: fixed; inset: 0; z-index: 50; background: #000; overflow: hidden; color: #fff; font: 600 16px/1.4 -apple-system, system-ui, sans-serif; }\n.zscan-v { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }\n.zscan-f { position: absolute; left: 7%; right: 7%; top: 50%; height: 34%; transform: translateY(-50%); border: 3px solid rgba(255,255,255,.9); border-radius: 18px; box-shadow: 0 0 0 2000px rgba(0,0,0,.45); }\n.zscan-f::after { content: ''; position: absolute; left: 5%; right: 5%; top: 50%; height: 2px; background: #ff5252; }\n.zscan-f.ok { border-color: #69f0ae; }\n.zscan-m { position: absolute; left: 20px; right: 20px; top: calc(24px + env(safe-area-inset-top)); text-align: center; text-shadow: 0 1px 3px #000; }\n.zscan-m.bad { background: #b71c1c; border-radius: 12px; padding: 12px; text-shadow: none; z-index: 1; }\n.zscan-b { position: absolute; left: 16px; right: 16px; bottom: calc(22px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }\n.zscan-b button { flex: 1; min-height: 50px; border: 0; border-radius: 14px; background: rgba(255,255,255,.22); color: #fff; font: inherit; }\n.zscan-b button.on { background: #ffd54f; color: #222; }\n.zscan-b .zscan-x { background: #fff; color: #b71c1c; }\n",
+  css: ":root {\n  --acc: #1565c0; --acc-soft: #e3eefb; --on-acc: #fff;\n  --bg: #f3f5f8; --card: #fff; --text: #17212b; --muted: #6b7885; --line: #e3e8ee;\n  --ok: #1b7f3b; --bad: #c62828; --warn: #b26a00;\n  --fs: 15px;\n}\nhtml.dark {\n  --bg: #0f1418; --card: #1a2229; --text: #e8eef3; --muted: #93a1ad; --line: #2a343d; --acc-soft: #1d2f45;\n  --ok: #5fd08a; --bad: #ff8a80; --warn: #ffc56b;\n}\n* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }\nhtml, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);\n  font: var(--fs)/1.45 system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans Arabic\", sans-serif; overscroll-behavior: none; }\nbutton, input, select, textarea { font: inherit; color: inherit; }\nbutton { border: 0; background: none; padding: 0; cursor: pointer; }\nbdi, .num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }\n\n#app { display: flex; flex-direction: column; height: 100%; }\n#bar { display: flex; align-items: center; gap: 4px; height: 54px; padding: 0 8px; background: var(--acc); color: var(--on-acc); flex: none; }\n#bar h1 { flex: 1; margin: 0; padding: 0 8px; font-size: 1.15em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n#bar button { width: 42px; height: 42px; border-radius: 50%; color: inherit; display: flex; align-items: center; justify-content: center; }\n#bar button:active { background: rgba(255,255,255,.18); }\n#bar button:empty { visibility: hidden; }\n#bar svg, #tabs svg, .tile svg { width: 24px; height: 24px; fill: currentColor; }\nhtml[dir=rtl] #back svg { transform: scaleX(-1); }\n\n#view { flex: 1; overflow-y: auto; padding: 12px 12px 24px; -webkit-overflow-scrolling: touch; }\n#tabs { display: flex; flex: none; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }\n#tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 6px; color: var(--muted); font-size: .74em; }\n#tabs button.on { color: var(--acc); font-weight: 600; }\n#tabs button.on svg { background: var(--acc-soft); border-radius: 14px; padding: 3px 16px; width: 56px; height: 30px; }\n#tabs svg { height: 30px; padding: 3px 0; }\n\n.card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }\n.card:active.tap { background: var(--acc-soft); }\nh2 { font-size: .86em; color: var(--muted); font-weight: 600; margin: 16px 4px 8px; }\n.muted { color: var(--muted); }\n.small { font-size: .86em; }\n.row { display: flex; align-items: center; gap: 10px; }\n.grow { flex: 1; min-width: 0; }\n.clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.amt { font-weight: 700; font-size: 1.05em; white-space: nowrap; }\n.pill { display: inline-block; padding: 1px 9px; border-radius: 20px; background: var(--acc-soft); color: var(--acc); font-size: .8em; font-weight: 600; }\n.pill.ok { background: rgba(27,127,59,.13); color: var(--ok); }\n.pill.zero { background: var(--line); color: var(--muted); }\n.pill.bad { background: rgba(198,40,40,.13); color: var(--bad); }\n\n.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }\n.stat { background: var(--card); border-radius: 14px; padding: 12px 14px; }\n.stat b { display: block; font-size: 1.3em; margin-top: 2px; }\n.stat.big { grid-column: 1 / -1; background: var(--acc); color: var(--on-acc); }\n.stat.big .muted { color: rgba(255,255,255,.8); }\n.stat.big b { font-size: 1.7em; }\n\n.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }\n.tile { background: var(--card); border-radius: 14px; padding: 14px 6px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: .86em; min-height: 92px; }\n.tile:active { background: var(--acc-soft); }\n.tile i { width: 44px; height: 44px; border-radius: 13px; background: var(--acc-soft); color: var(--acc); display: flex; align-items: center; justify-content: center; }\n.tile.main { grid-column: 1 / -1; flex-direction: row; justify-content: center; min-height: 0; padding: 14px; background: var(--acc); color: var(--on-acc); font-size: 1.05em; font-weight: 600; }\n.tile.main i { background: rgba(255,255,255,.2); color: #fff; width: 36px; height: 36px; }\n\n.search { position: sticky; top: -12px; z-index: 2; margin: -12px -12px 10px; padding: 10px 12px; background: var(--bg); }\n.search input { width: 100%; height: 46px; border-radius: 23px; border: 1px solid var(--line); background: var(--card); padding: 0 18px; outline: none; font-size: 16px; }\n.search input:focus { border-color: var(--acc); }\n.chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -12px 10px; padding: 0 12px; scrollbar-width: none; }\n.chips::-webkit-scrollbar { display: none; }\n.chip { flex: none; padding: 7px 14px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); font-size: .9em; white-space: nowrap; }\n.chip.on { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 600; }\n\n.btn { display: block; width: 100%; padding: 13px; border-radius: 12px; background: var(--acc); color: var(--on-acc); font-weight: 600; text-align: center; margin-top: 10px; }\n.btn.ghost { background: var(--acc-soft); color: var(--acc); }\n.btn:active { opacity: .8; }\n.center { text-align: center; padding: 34px 16px; color: var(--muted); }\n.spin { width: 28px; height: 28px; margin: 26px auto; border: 3px solid var(--line); border-top-color: var(--acc); border-radius: 50%; animation: sp .8s linear infinite; }\n@keyframes sp { to { transform: rotate(360deg); } }\n\n.kv { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); }\n.kv:last-child { border-bottom: 0; }\n.kv span:first-child { color: var(--muted); flex: none; }\n.kv span:last-child { text-align: end; font-weight: 500; word-break: break-word; }\n.kv a { color: var(--acc); text-decoration: none; }\n\n.bars { display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 8px; }\n.bars div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; min-width: 0; }\n.bars u { display: block; width: 100%; max-width: 34px; background: var(--acc); border-radius: 5px 5px 0 0; min-height: 2px; }\n.bars span { font-size: .66em; color: var(--muted); white-space: nowrap; }\n\n.set { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); }\n.set:last-child { border-bottom: 0; }\n.set select { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 7px 10px; max-width: 55%; }\n.sw { position: relative; width: 48px; height: 28px; border-radius: 14px; background: var(--line); flex: none; transition: background .15s; }\n.sw::after { content: \"\"; position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }\n.sw.on { background: var(--acc); }\nhtml[dir=rtl] .sw.on::after { transform: translateX(-20px); }\nhtml[dir=ltr] .sw.on::after { transform: translateX(20px); }\n.dots { display: flex; gap: 10px; }\n.dots button { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; }\n.dots button.on { border-color: var(--text); }\n\n#sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }\n#sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88%; background: var(--bg); border-radius: 20px 20px 0 0; transform: translateY(105%); transition: transform .22s ease-out; z-index: 11; display: flex; flex-direction: column; }\n#sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 9px auto 3px; flex: none; }\n#sheet-body { overflow-y: auto; padding: 8px 14px calc(18px + env(safe-area-inset-bottom)); }\nbody.sheet #sheet-bg { opacity: 1; pointer-events: auto; }\nbody.sheet #sheet { transform: none; }\n#sheet h3 { margin: 6px 2px 10px; font-size: 1.15em; }\n\n#toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: #263238; color: #fff; padding: 9px 16px; border-radius: 10px; font-size: .9em; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; max-width: 90%; text-align: center; }\n#toast.on { opacity: 1; }\n\n/* one document: item lines */\n.lines .line { padding: 10px 0; border-bottom: 1px solid var(--line); }\n.lines .line:first-child { padding-top: 0; }\n.lines .line:last-child { border-bottom: 0; padding-bottom: 0; }\n.lines .line > .row:first-child .grow { font-weight: 500; }\n.lines .line .muted { margin-top: 2px; }\n\n/* sign in */\nbody.login #tabs { display: none; }\n.signin { max-width: 440px; margin: 18px auto 0; padding: 22px 18px 18px; }\n.signin .brand { font-size: 1.5em; font-weight: 700; color: var(--acc); text-align: center; }\n.signin > .muted { text-align: center; margin-bottom: 8px; }\n.signin label { display: block; margin: 14px 2px 6px; font-size: .9em; color: var(--muted); }\n.signin input { width: 100%; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 0 14px; outline: none; font-size: 16px; }\n.signin input:focus { border-color: var(--acc); }\n.signin .pw { position: relative; }\n.signin .pw input { padding-right: 70px; }\n.signin .eye { position: absolute; top: 0; bottom: 0; right: 6px; padding: 0 10px; color: var(--acc); font-size: .9em; font-weight: 600; }\n.signin .err { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(198,40,40,.1); color: var(--bad); font-size: .92em; }\n.signin .set { border-bottom: 0; margin-top: 6px; }\n.signin + .btn { max-width: 440px; margin-left: auto; margin-right: auto; }\n\n/* making a document */\n.kv.tap { cursor: pointer; align-items: center; }\n.kv.tap:active { background: var(--acc-soft); }\n.kv.tap > span:last-child { color: var(--acc); }\n.kv.tap > span:last-child .muted { color: var(--muted); font-weight: 400; }\n.fld { display: block; padding: 10px 0 4px; }\n.fld > span { display: block; margin: 0 2px 6px; font-size: .9em; color: var(--muted); }\n.fld input, .fld select, .fld textarea { width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 10px 14px; outline: none; font-size: 16px; }\n.fld textarea { min-height: 70px; resize: vertical; }\n.fld input:focus, .fld select:focus, .fld textarea:focus { border-color: var(--acc); }\n.sinput { width: 100%; height: 46px; border-radius: 23px; border: 1px solid var(--line); background: var(--card); padding: 0 18px; outline: none; font-size: 16px; margin-bottom: 10px; }\n.sinput:focus { border-color: var(--acc); }\n.step { display: flex; align-items: center; gap: 2px; flex: none; direction: ltr; }\n.step button { width: 34px; height: 34px; border-radius: 50%; background: var(--acc-soft); color: var(--acc); font-size: 1.25em; font-weight: 700; line-height: 1; }\n.step button:disabled { opacity: .35; }\n.step b { min-width: 36px; text-align: center; }\n.note { margin: 10px 0; padding: 10px 12px; border-radius: 10px; font-size: .92em; white-space: pre-line; }\n.note.bad { background: rgba(198,40,40,.1); color: var(--bad); }\n.note.warn { background: rgba(178,106,0,.12); color: var(--warn); }\n.note.ok { background: rgba(27,127,59,.12); color: var(--ok); }\n.lines .line.err > .row:first-child .grow { color: var(--bad); }\n.lines .line .pill { margin-top: 4px; }\n.row2 { display: flex; gap: 10px; }\n.row2 .btn { flex: 1; }\n.btn:disabled { cursor: default; }\n.done-mark { width: 64px; height: 64px; margin: 10px auto 4px; border-radius: 50%; background: rgba(27,127,59,.14); color: var(--ok); font-size: 36px; font-weight: 700; display: flex; align-items: center; justify-content: center; }\n.center-t { text-align: center; }\n#sheet h3.center-t { margin-bottom: 4px; }\n.link { color: var(--acc); cursor: pointer; }\n\n/* customers, cost, counting */\n.cmeta { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 3px; }\n.cmeta .hit { color: var(--acc); font-weight: 600; }\n.row.wrap { flex-wrap: wrap; row-gap: 2px; }\n.cost { margin-inline-start: 4px; }\n.cost.bad { color: var(--bad); font-weight: 600; }\n.okc { color: var(--ok); font-weight: 600; }\n.badc { color: var(--bad); font-weight: 600; }\n.fixed { font-weight: 600; text-align: end; }\n.fixed .muted { font-weight: 400; }\n.pre { white-space: pre-line; }\n.search.row { display: flex; gap: 8px; align-items: center; }\n.search.row input { flex: 1; min-width: 0; }\n.scan { width: 46px; height: 46px; border-radius: 50%; background: var(--acc); color: var(--on-acc); flex: none; display: flex; align-items: center; justify-content: center; }\n.scan svg { width: 24px; height: 24px; fill: currentColor; }\n.row > .sinput { margin-bottom: 10px; }\n.row > .scan { margin-bottom: 10px; }\n.row2 .btn.ghost, .row2 .btn { margin-top: 10px; }\n.lines .line.tap { cursor: pointer; }\n.lines .line.tap:active { background: var(--acc-soft); }\n/* barcode linking (count) */\n.bcrow { display: flex; gap: 8px; align-items: center; margin: 6px 0; }\n.bcrow input { flex: 1; min-width: 0; height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; padding: 0 12px; font-size: 16px; outline: none; }\n.bcrow input:focus { border-color: var(--acc); }\n.bcrow .chip { height: 46px; }\n/* build 12: smoother taps and scrolling */\nhtml { touch-action: manipulation; }   /* no wait for a double tap */\n#view, #sheet-body { overscroll-behavior: contain; }\n#view .card.tap, .lines .line.tap { content-visibility: auto; contain-intrinsic-size: auto 76px; }   /* long lists: rows off screen are not drawn */\n.btn.wait { opacity: .65; }\n.linkish { display: block; padding: 6px 0 0; background: none; border: 0; color: var(--acc); text-decoration: underline; text-align: start; font-size: .88em; }\n.bchave { margin-top: 8px; line-height: 1.8; }\n#sheet h4 { margin: 16px 2px 4px; font-size: 1em; }\n/* build 14: the item's picture (SMACC's item card picture) */\n.picbox { text-align: center; }\n.picbox .itempic { display: block; margin: 0 auto 6px; max-width: 100%; max-height: 180px; object-fit: contain; border-radius: 8px; background: #fff; }\n.picbox .row { text-align: start; margin-top: 6px; }\n.nthumb { width: 38px; height: 38px; object-fit: cover; border-radius: 6px; margin-inline-end: 8px; flex: none; background: #fff; }\n/* the \"not counted yet\" list: sections wrap, a small button on each row */\n.chips.wrapc { flex-wrap: wrap; overflow-x: visible; max-height: 168px; overflow-y: auto; }\n.nobtn { flex: none; min-height: 34px; padding: 6px 12px; font-size: .85em; }\n.lines .line .nobtn { margin-top: 0; }\n\n/* ---------- iPhone (Safari) ---------- */\nhtml.ios { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }\nhtml.ios, html.ios body { height: 100%; overflow: hidden; }\nhtml.ios body { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100%; }\nhtml.ios #app { height: calc(100% - var(--kb, 0px)); }\nhtml.ios #bar { height: calc(54px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }\nhtml.ios.kb #tabs { display: none; }\nhtml.ios #sheet { bottom: var(--kb, 0px); max-height: calc((100% - var(--kb, 0px)) * .9); }\nhtml.ios #toast { bottom: calc(84px + var(--kb, 0px)); }\nhtml.ios button, html.ios .tap { touch-action: manipulation; -webkit-touch-callout: none; }\n\n.zscan { position: fixed; inset: 0; z-index: 50; background: #000; overflow: hidden; color: #fff; font: 600 16px/1.4 -apple-system, system-ui, sans-serif; }\n.zscan-v { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }\n.zscan-f { position: absolute; left: 7%; right: 7%; top: 50%; height: 34%; transform: translateY(-50%); border: 3px solid rgba(255,255,255,.9); border-radius: 18px; box-shadow: 0 0 0 2000px rgba(0,0,0,.45); }\n.zscan-f::after { content: ''; position: absolute; left: 5%; right: 5%; top: 50%; height: 2px; background: #ff5252; }\n.zscan-f.ok { border-color: #69f0ae; }\n.zscan-m { position: absolute; left: 20px; right: 20px; top: calc(24px + env(safe-area-inset-top)); text-align: center; text-shadow: 0 1px 3px #000; }\n.zscan-m.bad { background: #b71c1c; border-radius: 12px; padding: 12px; text-shadow: none; z-index: 1; }\n.zscan-b { position: absolute; left: 16px; right: 16px; bottom: calc(22px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }\n.zscan-b button { flex: 1; min-height: 50px; border: 0; border-radius: 14px; background: rgba(255,255,255,.22); color: #fff; font: inherit; }\n.zscan-b button.on { background: #ffd54f; color: #222; }\n.zscan-b .zscan-x { background: #fff; color: #b71c1c; }\n",
   run: function () {
+/* ---- app/src/main/assets/app/stock.js ---- */
+/* Generated by tools/build_stock.py from the PC add-on's stock.js (v3.9.1). Do not edit by hand. */
+window.ZOD_STOCK = function () {
+/* ZOD - لا مخزون سالب (v3.9.1)
+   No SMACC document may push an item's stock below zero in a warehouse.
+   Why: SMACC checks the stock when a quantity is typed (and not at all on some screens), never again on حفظ. If the
+   piece leaves the warehouse in between (a transfer, another branch's sale, a second line of the same item), SMACC
+   saves anyway and the stock goes minus: sales, stock transfers and purchase returns did this in 2026.
+   How: every SMACC document screen saves in the same order: CollectHeader, CollectGrid, CollectPostingAccounts,
+   SaveRec. Just before CollectGrid (nothing is saved yet) this file reads the items' stock fresh from SMACC, adds up
+   what the document would change, and stops the save when an item would end below zero:
+     - out of the warehouse: sales invoice, delivery note, purchase return(s), internal use, damage;
+     - stock transfer: out of «من», into «الى»;
+     - stock adjustment: its difference;
+     - into the warehouse: goods received note, purchase invoice, sales return. A new one can't cause a minus (it is
+       not checked, no waiting); changing or deleting a saved one can.
+     - a changed document: only the difference from what SMACC has saved counts.
+     - a purchase invoice made from a goods received note, and a sales invoice made from a delivery note, move no
+       stock themselves (checked in SMACC's stock ledger for the first), so their lines are left out.
+   Deleting a document is checked the same way (Delete).
+   A change that does not make an item's stock worse is always allowed, also when the item is minus already.
+   Services (no stock) are not checked. If SMACC does not answer the stock question, the first حفظ stops with a
+   message and the second one goes through, so the work never stops.
+   It starts on every computer where the add-on was activated at least once, and goes on when the activation year is
+   over (lic.js): the stock stays guarded while the other tools wait for the code.
+   The phone app runs this same file in SMACC's pages (window.__zodNoMinusHost, set by the app).
+   Computers and browsers without the add-on are not held to this: SMACC itself has no such setting. */
+(function () {
+  'use strict';
+  if (window.__zodNoMinus) return;
+  var HOST = window.__zodNoMinusHost || null;   // the phone app: { say: function (what) } shows the message itself
+  if (!HOST && !(function () {
+    try {
+      var v = JSON.parse(localStorage.getItem('zod|lic') || 'null');
+      return !!(v && v.until > Date.now()) || localStorage.getItem('zod|once') === '1';
+    } catch (e) { return false; }
+  })()) return;   // never activated on this computer (lic.js)
+
+  var PAGE = ((/\/inventory\/(\w+)\.aspx$/i.exec(location.pathname) || [])[1] || '').toLowerCase();
+  var RETURN_HINT = 'المرتجع يخرج من مخزن الفاتورة نفسه ولا يمكن تغييره. أعد الكمية إلى هذا المخزن بسند «نقل المخزون» أولاً، ثم احفظ المرتجع.';
+  var OUT_HINT = 'انقل الكمية من مخزن آخر، أو أدخل البضاعة الواردة أولاً، أو صحّح الكمية.';
+  var IN_HINT = 'جزء من هذه الكمية خرج من المخزن بالفعل (بيع أو نقل أو مرتجع)، فلا يمكن إنقاصها. أعد الكمية إلى المخزن أولاً.';
+  var DOCS = {   // dir: +1 into the warehouse, -1 out of it; det: the saved lines (method, its parameter)
+    salesinvoicepage: { dir: -1, det: ['LoadInvoiceDetails', 'orderNumber'], via: 'DeliveryNumber', viaType: '3', hint: OUT_HINT },
+    goodsdeliverynotespage: { dir: -1, det: ['LoadDeliveryDetails', 'deliveryNumber'], hint: OUT_HINT },
+    purchasereturnpage: { dir: -1, det: ['LoadReturnDetails', 'documentNumber'], hint: RETURN_HINT },
+    multiplepurchasereturnpage: { dir: -1, det: ['LoadReturnDetails', 'documentNumber'], lineWh: true, hint: RETURN_HINT },
+    stockinternalusepage: { dir: -1, det: ['LoadItemDetails', 'key'], hint: OUT_HINT },
+    stockdamagepage: { dir: -1, det: ['LoadItemDetails', 'key'], hint: OUT_HINT },
+    stocktransferpage: { move: true, dir: -1, det: ['LoadItemDetails', 'key'], hint: OUT_HINT },
+    stockadjustmentpage: { adj: true, dir: 1, det: ['LoadItemDetails', 'key'], hint: 'تغيّر المخزون بعد إضافة الصنف إلى التسوية. احذف السطر وأضفه من جديد ليُقرأ الرصيد الحالي.' },
+    goodsreceivedreceiptpage: { dir: 1, det: ['LoadGRRDetails', 'grrNumber'], hint: IN_HINT },
+    purchaseinvoicepage: { dir: 1, det: ['LoadInvoiceDetails', 'orderNumber'], via: 'GRRNumber', viaType: '2', hint: IN_HINT },
+    salesreturnpage: { dir: 1, det: ['LoadReturnDetails', 'documentNumber'], hint: IN_HINT }
+  };
+  var DOC = DOCS[PAGE];
+  if (!DOC) return;
+
+  var CWS = '/WebServices/CommonWebService.asmx/';
+  var FRESH = 4000;          // stock read while the mouse came to حفظ is good for this long
+  var seen = {};             // item -> { t: when, wh: { code: { q, name } } }
+  var header = null;         // what CollectHeader sent for the save that is running
+  var skipMem = 0;           // the stock could not be read: a second حفظ until then goes through (kept over a reload)
+  var stats = window.__zodNoMinus = { checks: 0, blocked: 0, asked: 0, ready: 0 };
+
+  function trim(s) { return String(s == null ? '' : s).trim(); }
+  function num(s) { var n = parseFloat(trim(s).replace(/,/g, '')); return isFinite(n) ? n : 0; }
+  function r6(n) { return Math.round(n * 1e6) / 1e6; }
+  function show(n) { return String(Math.round(n * 1000) / 1000); }
+  function q(s) { return trim(s).replace(/[\\']/g, ''); }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function json(d) { if (typeof d !== 'string') return d; try { return JSON.parse(d); } catch (e) { return null; } }
+  function plain(s) {   // SMACC sends names as base64
+    s = trim(s);
+    if (!s || !/^[A-Za-z0-9+\/]+=*$/.test(s) || s.length % 4) return s;
+    try { var t = decodeURIComponent(atob(s)); return /[\u0000-\u001f]/.test(t) ? s : t; } catch (e) { return s; }
+  }
+
+  /* ---------- questions to SMACC (read only) ---------- */
+  function ask(url, body) {   // waits for the answer, like SMACC's own calls; undefined = no answer
+    for (var i = 0; i < 2; i++) {
+      try {
+        var x = new XMLHttpRequest();
+        x.open('POST', url, false);
+        x.setRequestHeader('Content-Type', 'application/json; charset=utf-8');
+        x.send(body);
+        if (x.status === 200) { stats.asked++; return json(JSON.parse(x.responseText).d); }
+      } catch (e) { /* once more */ }
+    }
+    return undefined;
+  }
+  function stockBody(item) { return "{ 'itemCode' : '" + q(item) + "'}"; }
+  function keep(item, rows) {
+    if (!Array.isArray(rows) || !rows.length) return null;
+    var o = { t: Date.now(), wh: {} };
+    rows.forEach(function (r) { o.wh[trim(r.WarehouseCode)] = { q: num(r.CurrentQuantity), name: trim(r.WarehouseName) }; });
+    seen[item] = o;
+    return o;
+  }
+  function stock(item) {
+    var c = has(seen, item) ? seen[item] : null;
+    if (c && Date.now() - c.t < FRESH) { stats.ready++; return c; }
+    return keep(item, ask(CWS + 'SelectItemCardCurrentStockInAllWarehouses', stockBody(item)));
+  }
+  function isStockItem(item, type, wh) {
+    type = trim(type);
+    if (!type) {
+      var d = ask(CWS + 'SelectItemCardDetailString', "{ 'itemCode' : '" + q(item) + "', 'warehouseCode' : '" + q(wh) + "'}");
+      type = d ? trim(d.ItemType) : '';
+    }
+    return type !== '2' && type !== '4';   // 2 = service, 4 = sales group (its items are lines of their own)
+  }
+
+  /* ---------- what a document changes: { "warehouse|item": { wh, item, name, type, d } } ---------- */
+  function lineQty(r) {
+    if (DOC.adj) return num(r.AdjustedQuantity) * (num(r.UnitFraction) || 1);
+    return num(r.Quantity) * (num(r.UnitFraction) || 1);
+  }
+  function addUp(out, rows, hd, sign) {
+    (rows || []).forEach(function (r) {
+      if (!r) return;
+      var item = trim(r.ItemCode), n = item ? lineQty(r) : 0;
+      if (!item || !n) return;
+      if (DOC.via && (trim(r[DOC.via]) || trim(hd.ProcessType) === DOC.viaType)) return;   // its stock moved with the other document
+      if (DOC.move) {
+        put(out, hd.WarehouseCodeFrom, item, r, -n * sign);
+        put(out, hd.WarehouseCodeTo, item, r, n * sign);
+      } else {
+        var a = trim(hd.WarehouseCode), b = trim(r.WarehouseCode);
+        put(out, DOC.lineWh ? b || a : a || b, item, r, DOC.dir * n * sign);
+      }
+    });
+  }
+  function put(out, wh, item, r, d) {
+    wh = trim(wh);
+    if (!wh) return;
+    var k = wh + '|' + item;
+    if (!has(out, k)) out[k] = { wh: wh, item: item, name: '', type: '', d: 0 };
+    out[k].d = r6(out[k].d + d);
+    out[k].name = out[k].name || plain(r.ItemName);
+    out[k].type = out[k].type || trim(r.ItemType);
+  }
+  function saved(no) {   // the document as SMACC has it now: { rows, hd }, or null when SMACC does not answer
+    var path = location.pathname.replace(/\/+$/, '');
+    var rows = ask(path + '/' + DOC.det[0], "{ '" + DOC.det[1] + "' : '" + q(no) + "'}");
+    if (rows === undefined) return null;
+    var hd = {};
+    if (DOC.move && Array.isArray(rows) && rows.length) {
+      hd = ask(path + '/LoadRec', "{ 'key' : '" + q(no) + "', 'rowIndex' : '0'}");
+      if (Array.isArray(hd)) hd = hd[0];
+      if (!hd || !trim(hd.WarehouseCodeFrom)) return null;
+    }
+    return { rows: Array.isArray(rows) ? rows : [], hd: hd };
+  }
+  /* -> { bad: [...], unread: bool } */
+  function check(rows, hd, oldNo) {
+    var ch = {}, bad = [], unread = false;
+    if (rows) addUp(ch, rows, hd || {}, 1);
+    if (oldNo) {
+      var s = saved(oldNo);
+      if (!s) unread = true;
+      else addUp(ch, s.rows, s.hd, -1);
+    }
+    if (unread) return { bad: bad, unread: true };
+    Object.keys(ch).forEach(function (k) {
+      var c = ch[k];
+      if (c.d > -1e-6) return;   // adds stock, or leaves it
+      stats.checks++;
+      var st = stock(c.item);
+      if (!st) { unread = true; return; }
+      var now = has(st.wh, c.wh) ? st.wh[c.wh].q : 0, after = r6(now + c.d);
+      if (after > -1e-6 || !isStockItem(c.item, c.type, c.wh)) return;
+      bad.push({ item: c.item, name: c.name, wh: has(st.wh, c.wh) && st.wh[c.wh].name || c.wh, now: now, out: -c.d, after: after,
+        other: Object.keys(st.wh).filter(function (w) { return w !== c.wh && st.wh[w].q > 0; }).map(function (w) { return (st.wh[w].name || w) + ' (' + show(st.wh[w].q) + ')'; }) });
+    });
+    return { bad: bad, unread: unread };
+  }
+
+  /* ---------- stop or go ---------- */
+  function go(res, del) {   // true = SMACC may continue
+    if (res.bad.length) { stats.blocked++; tell({ bad: res.bad, del: !!del, hint: DOC.hint }); return false; }
+    if (res.unread) {
+      if (Date.now() < skipTill()) { skipTill(0); return true; }
+      skipTill(Date.now() + 120000);
+      tell({ unread: true, del: !!del });
+      return false;
+    }
+    skipTill(0);
+    return true;
+  }
+  function skipTill(t) {
+    var K = 'zod|nmskip|' + PAGE;
+    try {
+      if (t == null) return Number(sessionStorage.getItem(K)) || skipMem;
+      if (t) sessionStorage.setItem(K, String(t)); else sessionStorage.removeItem(K);
+    } catch (e) { /* kept in memory only */ }
+    if (t != null) skipMem = t;
+    return skipMem;
+  }
+  function later(fn) { setTimeout(fn, 0); }   // after SMACC has finished with the button
+  function tell(what) {
+    if (HOST && HOST.say) { HOST.say(what); return; }
+    later(function () { dialog(what); });
+  }
+
+  function sent(params) {   // "{ 'data' : '<json>' } " -> the object SMACC sends
+    var s = String(params || ''), m = /^\s*\{\s*['"]data['"]\s*:\s*'/.exec(s), e = s.lastIndexOf("'");
+    if (!m || e <= m[0].length) return null;
+    try { return JSON.parse(s.slice(m[0].length, e)); } catch (x) { return null; }
+  }
+  function gridRows() {
+    var $ = window.jQuery, ids = ['#BaseGrid', '#TheListFormGrid'];
+    for (var i = 0; i < ids.length; i++) {
+      try { if ($(ids[i]).length) return $(ids[i]).NG('GetNGData') || []; } catch (e) { /* the other one */ }
+    }
+    return [];
+  }
+  function headerNow() {
+    try { return window.GetJSONFromControls(window.jQuery('.HeaderFooter'), false) || {}; } catch (e) { return {}; }
+  }
+  function docNo() { var $ = window.jQuery; return trim($ ? $('.txtPrimaryKey').first().val() : ''); }
+  function inserting() { return window._isInserting === true; }
+  function beforeSave(params) {
+    var rows = sent(params), hd = header || headerNow();
+    if (!Array.isArray(rows)) rows = gridRows();
+    var no = inserting() ? '' : docNo();
+    if (!no && DOC.dir === 1 && !DOC.adj) return true;   // new goods coming in
+    return go(check(rows, hd, no), false);
+  }
+  function beforeDelete(params) {
+    var m = new RegExp("['\"](?:" + DOC.det[1] + "|\\w*Number|key)['\"]\\s*:\\s*['\"]([^'\"]+)['\"]", 'i').exec(String(params || ''));
+    var no = trim(m && m[1]) || docNo();
+    return no ? go(check(null, null, no), true) : true;
+  }
+
+  function hook() {
+    var orig = window.CallServerFunction;
+    if (typeof orig !== 'function') return false;
+    if (orig.__zodNoMinus) return true;
+    var mine = new RegExp(PAGE + '\\.aspx/(CollectHeader|CollectGrid|SaveRec|Delete)$', 'i');
+    var w = window.CallServerFunction = function (path, params) {
+      var m = mine.exec(String(path || '')), step = m ? m[1].toLowerCase() : '';
+      var ok = true;
+      try {
+        if (step === 'collectheader') header = sent(params);
+        else if (step === 'collectgrid') { ok = beforeSave(params); header = null; }
+        else if (step === 'delete') ok = beforeDelete(params);
+        if (step === 'saverec' || step === 'delete') seen = {};
+      } catch (e) {   // the check itself broke: say so and stop once, never save unchecked without a word
+        console.warn('ZOD stock check', e);
+        ok = step === 'collectgrid' || step === 'delete' ? go({ bad: [], unread: true }, step === 'delete') : true;
+      }
+      if (!ok) return '';   // SMACC goes on only with 'success': nothing is sent, the form stays as it is
+      return orig.apply(this, arguments);
+    };
+    w.__zodNoMinus = true;
+    return true;
+  }
+  if (!hook()) {
+    var tries = 0, iv = setInterval(function () {
+      if (hook()) clearInterval(iv);
+      else if (++tries > 120) { clearInterval(iv); stats.off = true; tell({ off: true }); }   // 30 s: SMACC's page has changed
+    }, 250);
+  }
+
+  /* ---------- the stock is read while the mouse comes to حفظ, so the click waits less ---------- */
+  var lastAhead = 0;
+  document.addEventListener('pointerover', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('.btnSaveAddUpdate') : null;
+    if (b && !b.disabled) ahead();
+  }, true);
+  function ahead() {   // -> Promise: done (the phone app waits for it before it presses حفظ)
+    if (Date.now() - lastAhead < FRESH - 500 || DOC.dir === 1 && !DOC.adj) return Promise.resolve();
+    lastAhead = Date.now();
+    var items = {};
+    gridRows().forEach(function (r) { var c = trim(r && r.ItemCode); if (c && lineQty(r)) items[c] = 1; });
+    var list = Object.keys(items).slice(0, 60);
+    function next() {
+      var item = list.shift();
+      if (!item) return Promise.resolve();
+      return fetch(CWS + 'SelectItemCardCurrentStockInAllWarehouses', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: stockBody(item) })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (o) { if (o) keep(item, json(o.d)); })
+        .catch(function () { /* asked again on حفظ */ })
+        .then(next);
+    }
+    var all = [];
+    for (var i = 0; i < 6; i++) all.push(next());
+    return Promise.all(all);
+  }
+
+  /* ---------- the message ---------- */
+  var CSS = '.zod-nm-ov{position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}' +
+    '.zod-nm{direction:rtl;text-align:right;background:#fff;color:#1f2937;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.35);width:min(720px,100%);max-height:88vh;overflow:auto;border-top:6px solid #c62828;font-size:14px;line-height:1.7}' +
+    '.zod-nm h3{margin:0;padding:16px 20px 4px;font-size:19px;font-weight:700;color:#b71c1c}' +
+    '.zod-nm p{margin:0;padding:2px 20px 10px}' +
+    '.zod-nm table{width:calc(100% - 40px);margin:0 20px;border-collapse:collapse}' +
+    '.zod-nm th{background:#f3f4f6;font-weight:600;padding:7px 9px;border-bottom:1px solid #d1d5db;text-align:right;white-space:nowrap}' +
+    '.zod-nm td{padding:8px 9px;border-bottom:1px solid #e5e7eb;vertical-align:top}' +
+    '.zod-nm td.n{text-align:center;white-space:nowrap;font-weight:600;direction:ltr}' +
+    '.zod-nm td.m{color:#b71c1c}' +
+    '.zod-nm small{display:block;color:#4b5563;font-size:12.5px}' +
+    '.zod-nm .hint{margin:14px 20px 0;padding:10px 12px;background:#fff8e1;border-radius:8px;color:#5d4037}' +
+    '.zod-nm .foot{padding:14px 20px 18px;text-align:left}' +
+    '.zod-nm button{background:#1f6fb2;color:#fff;border:0;border-radius:8px;padding:9px 26px;font-size:15px;cursor:pointer}' +
+    '.zod-nm button:focus-visible{outline:3px solid #90caf9;outline-offset:2px}';
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function dialog(what) {   // { bad, del, hint } | { unread, del } | { off }
+    var bad = what.bad || [], del = what.del, stop = !!bad.length;
+    var old = document.querySelector('.zod-nm-ov');
+    if (old) old.remove();
+    if (!document.getElementById('zod-nm-css')) { var st = el('style'); st.id = 'zod-nm-css'; st.textContent = CSS; document.head.appendChild(st); }
+    var back = document.activeElement;
+    var ov = el('div', 'zod-nm-ov'), box = el('div', 'zod-nm');
+    box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-labelledby', 'zod-nm-t');
+    var h = el('h3', null, what.off ? '⚠ فحص المخزون السالب لا يعمل في هذه الصفحة'
+      : (del ? '⛔ لم يتم الحذف' : '⛔ لم يتم الحفظ') + (stop ? ': المخزون سيصبح سالباً' : ': تعذّر فحص المخزون'));
+    h.id = 'zod-nm-t';
+    box.appendChild(h);
+    if (what.off) box.appendChild(el('p', null, 'حدّث الصفحة (F5). إذا ظهرت هذه الرسالة مرة أخرى فأبلغ المسؤول عن الإضافة، وراجع الكميات قبل الحفظ.'));
+    else box.appendChild(el('p', null, (del ? 'المستند كما هو، لم يُحذف شيء.' : 'لم يُحفظ شيء، وبياناتك ما زالت في الصفحة.') +
+      (stop ? '' : ' لم يرد SMACC على سؤال المخزون، فلم نتأكد أنه لن يصبح سالباً. حاول مرة أخرى: المحاولة الثانية خلال دقيقتين تمر بدون فحص.')));
+    var t = el('table'), hr = el('tr');
+    ['الصنف', 'المخزن', 'الموجود الآن', 'سينقص', 'سيصبح'].forEach(function (x) { hr.appendChild(el('th', null, x)); });
+    t.appendChild(el('thead')).appendChild(hr);
+    var tb = t.appendChild(el('tbody'));
+    bad.forEach(function (b) {
+      var tr = el('tr'), td = el('td', null, b.item + (b.name ? ' - ' + b.name : ''));
+      td.appendChild(el('small', null, b.other.length ? 'موجود في: ' + b.other.join('، ') : 'غير موجود في أي مخزن آخر'));
+      tr.appendChild(td);
+      tr.appendChild(el('td', null, b.wh));
+      tr.appendChild(el('td', 'n', show(b.now)));
+      tr.appendChild(el('td', 'n', show(b.out)));
+      tr.appendChild(el('td', 'n m', show(b.after)));
+      tb.appendChild(tr);
+    });
+    if (stop) {
+      box.appendChild(t);
+      box.appendChild(el('div', 'hint', what.hint || DOC.hint));
+    }
+    var foot = el('div', 'foot'), ok = el('button', null, 'حسناً');
+    ok.type = 'button';
+    foot.appendChild(ok);
+    box.appendChild(foot);
+    ov.appendChild(box);
+    function close() {
+      document.removeEventListener('keydown', key, true);
+      ov.remove();
+      try { if (back && back.focus) back.focus(); } catch (e) { /* ignore */ }
+    }
+    function key(e) {
+      if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
+      else if (e.key === 'Tab') { e.preventDefault(); ok.focus(); }
+    }
+    ok.addEventListener('click', close);
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(ov);
+    ok.focus();
+  }
+
+  stats.ahead = ahead;
+  stats.test = { check: check, sent: sent, saved: saved, dialog: dialog, gridRows: gridRows, headerNow: headerNow };   // for trying it out: reads only
+})();
+};
+
 /* ---- app/src/main/assets/app/form.js ---- */
 /* ZOD SMACC - making documents from the app's own screens.
 
@@ -675,7 +1048,7 @@ window.ZodForm = (function () {
   function open(kind) {
     var P = PAGES[kind];
     if (!P) throw new Error('unknown document kind ' + kind);
-    var F = { kind: kind, msgs: [], saveCalls: [], custCalls: [], auth: false, closed: false, lost: false, onLost: null, fresh: false };
+    var F = { kind: kind, msgs: [], saveCalls: [], custCalls: [], auth: false, closed: false, lost: false, onLost: null, fresh: false, minus: null };
     var fr = document.createElement('iframe'), w = null, d = null, $ = null, loads = 0, hold = 0;
     fr.name = 'zod-app-form';
     fr.setAttribute('aria-hidden', 'true');
@@ -714,6 +1087,15 @@ window.ZodForm = (function () {
         };
         nw.__zod = 1;
         w.ShowMessageOnClient = nw;
+      }
+      // no document may make stock minus: the PC add-on's own check (stock.js) inside SMACC's page. It reads the stock
+      // again when Save is pressed and stops SMACC before anything is sent; F.save gives the reason to the app.
+      if (window.ZOD_STOCK && !w.__zodNoMinus) {
+        w.__zodNoMinusHost = { say: function (x) { if (!x.off) F.minus = x; } };
+        var gs = d.createElement('script'), code = '(' + window.ZOD_STOCK + ')()';
+        gs.textContent = code;
+        (d.head || d.documentElement).appendChild(gs);
+        gs.remove();
       }
       var XP = w.XMLHttpRequest && w.XMLHttpRequest.prototype;
       if (XP && !XP.__zodForm) {   // only READS SaveRec's answer (also for SMACC's waiting calls)
@@ -1429,6 +1811,7 @@ window.ZodForm = (function () {
         var before = F.msgs.length, n0 = F.saveCalls.length, t0 = Date.now(), asked = null, done = false, lastMsgAt = 0;
         var btn = firstVisible('.btnSaveAddUpdate');
         if (!btn) { res({ ok: false, msg: 'SMACC\'s Save button is not there' }); return; }
+        F.minus = null;
         F.saving = true;   // the page is not closed while this runs, and closed only a little after a save
         function finish(r) {
           if (done) return;
@@ -1438,6 +1821,7 @@ window.ZodForm = (function () {
         }
         var iv = setInterval(function () {
           if (F.auth || F.lost) { finish({ ok: false, unsure: F.saveCalls.length > n0, auth: F.auth, msg: 'SMACC page changed' }); return; }
+          if (F.minus) { finish({ ok: false, minus: F.minus, msg: 'stock' }); return; }   // stock.js stopped it: nothing was sent
           var calls = F.saveCalls.slice(n0), last = calls[calls.length - 1];
           if (last && last.done) {
             var a = last.ans, head = a.split('||')[0];
@@ -1472,7 +1856,8 @@ window.ZodForm = (function () {
           if (last && last.done && last.status !== 200 && Date.now() - t0 > 8000 && !busy()) { finish({ ok: false, unsure: true, msg: msgsSince(before) || ('SMACC error ' + last.status) }); return; }
           if (Date.now() - t0 > 180000) finish({ ok: false, unsure: calls.length > 0, msg: msgsSince(before) || 'no answer from SMACC' });
         }, 250);
-        setTimeout(function () { btn.click(); }, 0);   // SMACC's own button (its calls may hold the page while they run)
+        var g = w.__zodNoMinus, press = function () { if (!done) btn.click(); };   // SMACC's own button (its calls may hold the page while they run)
+        Promise.race([g && g.ahead ? g.ahead() : null, sleep(5000)]).then(press, press);   // the items' stock is read first, without holding the page
       });
     };
     return F;
@@ -1710,7 +2095,7 @@ window.ZodForm = (function () {
       if (r[0] === 'new') screenNew(r[1], r[2], alive);
       else if (r[0] === 'docs') screenDocs(r[1] || 'si', alive);
       else if (r[0] === 'doc' && r[2]) screenDoc(r[1], r[2], alive);
-      else if (r[0] === 'inv') { if (r[1] === 'c' && r[2]) screenCount(r[2], alive); else if (r[1] === 'd' && r[2]) screenDiff(r[2], alive); else screenInv(alive); }
+      else if (r[0] === 'inv') { if (r[1] === 'c' && r[2]) screenCount(r[2], alive); else if (r[1] === 'd' && r[2]) screenDiff(r[2], alive); else if (r[1] === 'l' && r[2]) screenLeft(r[2], alive); else screenInv(alive); }
       else if (r[0] === 'adj') screenAdj(alive);
       else if (r[0] === 'items') screenItems(alive);
       else if (r[0] === 'customers') screenCustomers(alive);
@@ -3267,6 +3652,14 @@ window.ZodForm = (function () {
       return t;
     }).join('\n');
   }
+  /* stock.js stopped the save: what is missing and where there is some. No numbers while a count is open (blind). */
+  function minusMsg(m, blind, hint) {
+    if (m.unread) return L('لم يُحفظ شيء: لم يرد SMACC على سؤال المخزون. حاول مرة أخرى، المحاولة الثانية خلال دقيقتين تمر بدون فحص.', 'Nothing was saved: SMACC did not answer the stock question. Try again: a second try within two minutes goes without the check.');
+    return L('لم يُحفظ شيء: المخزون سيصبح سالباً.', 'Nothing was saved: the stock would go below zero.') + m.bad.map(function (b) {
+      return '\n• ' + b.item + (b.name ? ' - ' + b.name : '') + ' (' + b.wh + ')' + (blind ? '' : L(': الموجود ', ': in stock ') + qty(b.now) + L('، المطلوب ', ', needed ') + qty(b.out) +
+        (b.other.length ? L('. موجود في: ', '. Also in: ') + b.other.join(L('، ', ', ')) : ''));
+    }).join('') + (hint || S.lang === 'ar' ? '\n' + (hint || m.hint) : '');
+  }
   function btnOf(cls, text, fn) { var b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.addEventListener('click', fn); return b; }
   function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* ignore */ } }
   function noop() {}
@@ -3300,9 +3693,9 @@ window.ZodForm = (function () {
   }
   /* SMACC's own item search. It also finds an item by any barcode SMACC holds for it (the name then ends in
      " - <unit>"); exact = only an item code or barcode equal to t (checked on SMACC 23/11/2026). */
-  function scnSearch(t, wh, exact) {
+  function scnSearch(t, wh, exact, bg) {
     return ws('AutoCompleteSmartCodeNameSearch', "{'codeOrName':'" + btoa(encodeURIComponent(t)) + "','isExact':'" + (exact ? 'True' : 'False') + "','itemType':'1', 'onlyBaseItemCode':'False'," +
-      "'isSizeColorParent':'False','isProductionCall':'False','appendSalesPriceAndStock':'true','warehouseCode':'" + q(wh || '') + "'}").then(function (d) {
+      "'isSizeColorParent':'False','isProductionCall':'False','appendSalesPriceAndStock':'true','warehouseCode':'" + q(wh || '') + "'}", bg).then(function (d) {
       return (Array.isArray(d) ? d : []).map(function (s) {
         var a = String(s).split('<-|->'), n = function (x) { return Number(String(x || '').replace(/^[\s|]+/, '')); };
         return { code: String(a[0] || '').trim(), name: String(a[1] || '').trim(), price: n(a[2]), stock: a.length > 3 ? n(a[3]) : null };
@@ -4105,7 +4498,7 @@ window.ZodForm = (function () {
         p.appendChild(lb);
         return;
       }
-      add(p, el('h3', null, L('لم يُحفظ', 'Not saved')), note('bad', fmsg(r.msg || r.notes) || L('لم يحفظ SMACC المستند', 'SMACC did not save it')));
+      add(p, el('h3', null, L('لم يُحفظ', 'Not saved')), note('bad', r.minus ? minusMsg(r.minus, countOpen()) : fmsg(r.msg || r.notes) || L('لم يحفظ SMACC المستند', 'SMACC did not save it')));
       var b = el('button', 'btn', L('رجوع للتعديل', 'Back to edit'));
       b.addEventListener('click', function () { closeSheet(); back(); });
       p.appendChild(b);
@@ -4604,6 +4997,10 @@ window.ZodForm = (function () {
      window and SMACC itself works out the difference from its quantity in hand, and its value. Nothing is
      saved until "Save in SMACC" (SMACC's own Save button). */
   var SA_URL = '/Inventory/StockAdjustmentPage.aspx', CNT_LIST = 'zodapp|counts', SA_MAX = 150, CNT = {};
+  /* Counts go to the office (owner, 17/12/2026: "Counts go to the office first. Employees send an Excel file with
+     the time of each count, and can't save to SMACC from the phone"): at فرع الإنارة wrong numbers had gone straight
+     into SMACC. No phone saves a count as an adjustment any more; the screens for it stay below, switched off. */
+  var SEND_ADJ = false, BIG = 200;   // BIG: a quantity from here on is asked about (pieces or cartons?)
   var HIT = {};   // a code or barcode scanned in a count → its item, for this run of the app
   function cntIds() { try { return JSON.parse(localStorage.getItem(CNT_LIST) || '[]') || []; } catch (e) { return []; } }
   function cntLoad(id) {
@@ -4630,7 +5027,7 @@ window.ZodForm = (function () {
     try {
       v = cntIds().some(function (id) {
         var c = cntLoad(id);
-        return !!c && now - (c.at || c.created || 0) < 3 * 864e5 && (!c.items.length || c.items.some(function (it) { return !it.sentNo; }));
+        return !!c && !c.done && now - (c.at || c.created || 0) < 3 * 864e5 && (!c.items.length || c.items.some(function (it) { return !it.sentNo; }));
       });
     } catch (e) { v = false; }
     OPEN = { t: now, v: v };
@@ -4650,7 +5047,8 @@ window.ZodForm = (function () {
   function cntDrop(id) {
     delete CNT[id];
     OPEN.t = 0;
-    try { localStorage.removeItem('zodapp|count|' + id); localStorage.setItem(CNT_LIST, JSON.stringify(cntIds().filter(function (x) { return x !== id; }))); } catch (e) { /* ignore */ }
+    delete EXP[id];
+    try { localStorage.removeItem('zodapp|exp|' + id); localStorage.removeItem('zodapp|count|' + id); localStorage.setItem(CNT_LIST, JSON.stringify(cntIds().filter(function (x) { return x !== id; }))); } catch (e) { /* ignore */ }
   }
   function cntFind(c, code) { for (var i = 0; i < c.items.length; i++) if (c.items[i].code === code) return c.items[i]; return null; }
   // who counted (owner, 10/12/2026: "each [phone] can do its own adjustment ... we need to know who did it"):
@@ -4670,6 +5068,7 @@ window.ZodForm = (function () {
   var FL = { t: 0, busy: false };
   function factsLater(c, ms) {
     clearTimeout(FL.t);
+    if (!SEND_ADJ) return;   // only the adjustment review uses it
     FL.t = setTimeout(function () {
       FL.t = 0;
       if (FL.busy || document.hidden || document.body.classList.contains('login')) return;
@@ -4685,16 +5084,220 @@ window.ZodForm = (function () {
     }, ms == null ? 3000 : ms);
   }
   function bump(c, it, n, set) {   // add n to the item's count (or set it to n)
-    var x = cntFind(c, it.code);
-    if (!x) { x = { code: it.code, name: it.name, counted: 0, sys: null, cost: it.cost != null ? it.cost : null, t: 0 }; c.items.push(x); }
+    var k = realCode(c, it.code), x = cntFind(c, k);
+    if (!x) { x = { code: k, name: it.name, counted: 0, sys: null, cost: it.cost != null ? it.cost : null, t: 0 }; c.items.push(x); }
     x.counted = Math.max(0, Math.round((set ? n : x.counted + n) * 1000) / 1000);
     x.t = Date.now();
+    if (!x.t0) x.t0 = x.t;   // when it was first counted; t = last changed
+    if (x.counted) delete x.z; else x.z = 1;   // 0 = looked for and not there (asked twice)
+    if (set) { delete x.box; delete x.big; }
     delete x.sentNo;
     cntSave(c);
     buzz(25);
     toast((x.name || x.code) + ': ' + qty(x.counted), 1600);
     if (x.sys == null || (x.cost == null && !c.blind)) factsLater(c);
     return x;
+  }
+
+  /* ---------- "not counted yet" (build 18, owner 17/12/2026: "do 1,3,4": a list of the branch's items with stock
+     that this phone has not counted, names only) ----------
+     At فرع الإنارة 238 items with stock were not counted on the first day, and many zeros were not real. When a count
+     starts, the items SMACC has stock of in the branch are read once, section by section (~6 MB, ~41 calls), in the
+     background and only in pauses of the scanning, and kept as [code, name, section] with NO quantity: the count
+     stays blind. Read with the item card page's own tree call; a login that may not use that page gets the same list
+     from the normal item search, ten codes at a time (slower, ~600 short calls). */
+  var IC_URL = '/Inventory/ItemCardMasterPage.aspx', EXP = {}, EXR = {}, EXW = [];
+  // the sections' names for the slower way, which does not give them (read 17/12/2026)
+  var SECS = { '01': 'اليزرات', '02': 'أجراس', '03': 'اجهزة فحص', '04': 'اضاءة', '05': 'افياش', '06': 'انتركوم', '07': 'بطاريات', '08': 'ترنك', '09': 'تلفونات',
+    '10': 'تواصيل', '11': 'حبال', '12': 'حساس', '13': 'زينة', '14': 'سباكة', '15': 'سلك', '16': 'صوتيات', '17': 'شبوك', '18': 'شرايط', '19': 'شفاطات', '20': 'طوارئ',
+    '21': 'عدد كهربائيه', '22': 'فلكسيبل', '23': 'كاميرات', '24': 'كايلون', '25': 'كشاف ليد', '26': 'كشاف يدوي', '27': 'كهرباء', '28': 'لمبات', '29': 'ليات', '30': 'محولات',
+    '31': 'مراوح', '32': 'مصائد ناموس', '33': 'مغناتك', '34': 'مكواى', '35': 'نجف', '36': 'أخرى', '40': 'اصناف مستودع البريمان' };
+  /* 21 items have a barcode as their unit code: SMACC's item search gives that barcode as the code (6281079000823
+     for item 100163), the tree gives both. al = { unit code: item code }, so a scanned item counts as its item. */
+  function realCode(c, code) { var e = expOf(c.id), k = e && e.al && e.al[code]; return k && !cntFind(c, code) ? k : code; }
+  function expOf(id) {   // { t, cats: [[code, name]], items: [[code, name, section]], al: { unit code: code } } or null
+    if (EXP[id]) return EXP[id];
+    var e = null;
+    try { e = JSON.parse(localStorage.getItem('zodapp|exp|' + id) || 'null'); } catch (x) { e = null; }
+    if (!e || !Array.isArray(e.items)) return null;
+    EXP[id] = e;
+    return e;
+  }
+  function expSave(id, e) {
+    EXP[id] = e;
+    try {
+      cntIds().forEach(function (x) {   // lists of counts not touched for two weeks go
+        var c = cntLoad(x);
+        if (x !== id && c && Date.now() - (c.at || c.created || 0) > 14 * 864e5) { delete EXP[x]; localStorage.removeItem('zodapp|exp|' + x); }
+      });
+      localStorage.setItem('zodapp|exp|' + id, JSON.stringify(e));
+    } catch (x) { /* phone storage full: kept for this run of the app, read again next time */ }
+  }
+  function expWatch(fn, alive) { EXW.push({ fn: fn, alive: alive }); }
+  function expTell() { EXW = EXW.filter(function (w) { return w.alive(); }); EXW.forEach(function (w) { try { w.fn(); } catch (e) { /* ignore */ } }); }
+  function pause(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+  function expRead(c) {
+    if (EXR[c.id] && EXR[c.id].busy) return;
+    var R = EXR[c.id] = { busy: true, i: 0, n: 0, err: '', at: Date.now() }, items = [], cats = [], al = {};
+    var calm = function () {   // not between two scans: the next scan would wait for this answer
+      var r = route();
+      if (r[0] !== 'inv' || r[1] !== 'c' || Date.now() - userAt > 2500) return Promise.resolve();
+      return pause(500).then(calm);
+    };
+    var twice = function (f) { return f().catch(function (e) { if (e && e.auth) throw e; return pause(1500).then(f); }); };
+    var kids = function (code) {
+      return calm().then(function () {
+        return twice(function () { return post(IC_URL + '/GetItemsByParentCode', "{ 'parentCode' : '" + q(code) + "', 'pageType' : '1', 'warehouseCode' : '" + q(c.wh) + "' }", true); });
+      }).then(function (d) { if (d && !Array.isArray(d)) throw new Error('?'); return d || []; });
+    };
+    var take = function (x, sec) {
+      var k = String(x.ItemCode).trim(), u = String(x.ItemUnitCode || '').trim();
+      if (u && u !== k) al[u] = k;
+      if (Number(x.CurrentQuantity)) items.push([k, String(x.ItemName || k).trim(), sec]);
+    };
+    var byTree = function () {
+      return kids('').then(function (top) {
+        var todo = [];
+        if (!top.length) throw new Error('?');
+        top.forEach(function (x) {
+          if (!x.SubItemSupport) { take(x, ''); return; }
+          var k = String(x.ItemCode).trim();
+          cats.push([k, String(x.ItemName || k).trim()]); todo.push([k, k]);
+        });
+        R.n = todo.length;
+        return (function next() {
+          if (!todo.length) return null;
+          var s = todo.shift();
+          return kids(s[0]).then(function (d) {
+            d.forEach(function (x) { if (x.SubItemSupport) { todo.push([String(x.ItemCode).trim(), s[1]]); R.n++; } else take(x, s[1]); });
+            R.i++; expTell();
+            return next();
+          });
+        })();
+      });
+    };
+    var bySearch = function () {   // codes are section (2 digits) + number (4 digits) with no gaps of ten (checked 17/12/2026)
+      var p2 = function (n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; }, sec = 1, ten = 0, none = 0, some = false, had = {};
+      items = []; cats = []; al = {}; R.n = 45; R.i = 0; R.slow = true;
+      return (function next() {
+        if (sec > 45) return null;
+        var pre = p2(sec, 2) + p2(ten, 3);
+        return calm().then(function () { return twice(function () { return scnSearch(pre, c.wh, false, true); }); }).then(function (rows) {
+          // an item with a barcode as its code comes back under that barcode (and so do the app's own searches)
+          rows = rows.filter(function (x) { return x.code.indexOf(pre) === 0 || !/^\d{6}$/.test(x.code); });
+          if (rows.length) { none = 0; some = true; } else none++;
+          rows.forEach(function (x) { if (x.stock && !had[x.code]) { had[x.code] = 1; items.push([x.code, x.name, p2(sec, 2)]); } });
+          ten++;
+          if (none >= 2 || ten > 999) {
+            if (some) cats.push([p2(sec, 2), SECS[p2(sec, 2)] || p2(sec, 2)]);
+            sec++; ten = 0; none = 0; some = false; R.i++; expTell();
+          }
+          return next();
+        });
+      })();
+    };
+    expTell();
+    byTree().catch(function () { return bySearch(); }).then(function () {
+      if (!items.length) throw new Error(L('لا توجد أصناف لها مخزون في هذا الفرع', 'No items with stock in this branch'));
+      R.busy = false;
+      items.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; });
+      expSave(c.id, { t: Date.now(), cats: cats, items: items, al: al });
+      expTell();
+    }).catch(function (e) {
+      R.busy = false;
+      R.err = e && e.auth ? L('انتهت الجلسة. سجّل الدخول ثم أعد المحاولة', 'Signed out. Sign in, then try again') : String((e && e.message) || '?');
+      expTell();
+      if (e && e.auth && route()[1] === 'l') showLogin();
+    });
+  }
+  function expAuto(c) {   // a count going on has no list yet
+    var R = EXR[c.id];
+    if (c.done || expOf(c.id) || (R && (R.busy || Date.now() - R.at < 60000)) || Date.now() - c.created > 3 * 864e5) return;
+    setTimeout(function () { if (!document.body.classList.contains('login')) expRead(c); }, 1200);
+  }
+  function leftOf(c, all) {   // the branch's items with stock not counted on this phone, in the sections chosen (all: every section); null = not read yet
+    var e = expOf(c.id), have = {}, cs = !all && c.cats && c.cats.length ? c.cats : null;
+    if (!e) return null;
+    c.items.forEach(function (it) { have[it.code] = 1; if (e.al && e.al[it.code]) have[e.al[it.code]] = 1; });
+    return e.items.filter(function (x) { return !have[x[0]] && (!cs || cs.indexOf(x[2]) >= 0); });
+  }
+  function secName(e, k) { var f = e.cats.filter(function (x) { return x[0] === k; })[0]; return f ? f[1] : L('بلا قسم', 'No section'); }
+  function hm(t) { var d = new Date(t), p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getHours()) + ':' + p(d.getMinutes()); }
+  function expState(c) {   // one line: how far the reading is
+    var R = EXR[c.id];
+    if (R && R.busy) return L('يقرأ قائمة أصناف الفرع… ', 'Reading the branch\'s items… ') + (R.n ? Math.round(R.i / R.n * 100) + '%' : '');
+    return R && R.err ? L('تعذرت قراءة قائمة الفرع', 'Could not read the branch\'s items') : '';
+  }
+  function screenLeft(id, alive) {
+    var c = cntLoad(id);
+    if (!c) { location.replace('#/inv'); return; }
+    if (c.done) { location.replace('#/inv/c/' + id); return; }
+    setBar(L('لم يُعدّ بعد', 'Not counted yet'), true, IC.refresh, function () { expRead(c); });
+    var sum = el('div', 'card'), st = el('div'), chips = el('div', 'chips wrapc'), find = el('input'), list = el('div', 'card lines'), shown = 60,
+      more = btnOf('ghost', L('عرض المزيد', 'Show more'), function () { shown += 200; draw(); });
+    find.type = 'search'; find.placeholder = L('ابحث في القائمة', 'Search this list');
+    find.addEventListener('input', function () { shown = 60; draw(); });
+    var findRow = add(el('div', 'search row'), find);
+    add(view, sum, st, chips, findRow, list, more,
+      el('div', 'muted small', L('هذه أصناف لها مخزون في SMACC في هذا الفرع ولم تُعدّ على هذا الجوال. الكميات لا تظهر. اختر أقسامك، وعُدّ كل صنف، أو اضغط «غير موجود» إذا بحثت عنه ولم تجده.',
+        'These items have stock in SMACC in this branch and are not counted on this phone. Quantities are not shown. Choose your sections, count each item, or tap "Not there" if you looked and did not find it.')));
+    function draw() {
+      if (!alive()) return;
+      var e = expOf(id), R = EXR[id] || {};
+      sum.textContent = ''; st.textContent = ''; chips.textContent = ''; list.textContent = '';
+      kv(sum, L('الفرع', 'Branch'), c.whName || c.wh);
+      findRow.style.display = e ? '' : 'none';
+      more.style.display = list.style.display = 'none';
+      if (R.busy) {
+        add(st, add(el('div', 'card center'), el('div', 'spin'), el('div', null, expState(c)),
+          el('div', 'muted small', R.slow ? L('قد يأخذ بضع دقائق. يمكنك الرجوع والعدّ أثناء ذلك.', 'This can take a few minutes. You can go back and count meanwhile.') : L('يمكنك الرجوع والعدّ أثناء ذلك.', 'You can go back and count meanwhile.'))));
+      } else if (R.err) add(st, note('bad', L('تعذرت قراءة قائمة الفرع: ', 'Could not read the branch\'s items: ') + R.err), btnOf('', L('إعادة المحاولة', 'Try again'), function () { expRead(c); }));
+      else if (!e) add(st, btnOf('', L('قراءة قائمة الفرع', 'Read the branch\'s items'), function () { expRead(c); }));
+      if (!e) return;
+      var every = leftOf(c, true), mine = leftOf(c), n = {}, tot = {}, cs = c.cats || [], words = normName(find.value).split(' ').filter(Boolean);
+      every.forEach(function (x) { n[x[2]] = (n[x[2]] || 0) + 1; });
+      e.items.forEach(function (x) { tot[x[2]] = (tot[x[2]] || 0) + 1; });
+      var all = cs.length ? e.items.filter(function (x) { return cs.indexOf(x[2]) >= 0; }).length : e.items.length;
+      kv(sum, L('لم يُعدّ بعد', 'Not counted yet'), qty(mine.length) + L(' من ', ' of ') + qty(all));
+      kv(sum, L('قُرئت القائمة', 'List read at'), dmy(new Date(e.t)) + ' ' + hm(e.t), true);
+      var chip = function (k, label, on) {
+        var b = el('button', 'chip' + (on ? ' on' : ''), label);
+        b.addEventListener('click', function () {
+          if (!k) c.cats = [];
+          else if (cs.indexOf(k) >= 0) c.cats = cs.filter(function (y) { return y !== k; });
+          else c.cats = cs.concat([k]);
+          shown = 60; cntSave(c); draw();
+        });
+        chips.appendChild(b);
+      };
+      chip('', L('كل الأقسام', 'All sections') + ' (' + every.length + ')', !cs.length);
+      e.cats.forEach(function (x) { if (tot[x[0]]) chip(x[0], x[1] + ' (' + (n[x[0]] || 0) + ')', cs.indexOf(x[0]) >= 0); });
+      var rows = !words.length ? mine : mine.filter(function (x) { var t = normName(x[1]) + ' ' + x[0]; return words.every(function (w) { return t.indexOf(w) >= 0; }); });
+      if (!mine.length) { st.appendChild(note('ok', cs.length ? L('كل أصناف أقسامك معدودة', 'Every item of your sections is counted') : L('كل أصناف الفرع معدودة', 'Every item of the branch is counted'))); return; }
+      list.style.display = '';
+      if (!rows.length) list.appendChild(el('div', 'muted small', L('لا يوجد', 'None')));
+      rows.slice(0, shown).forEach(function (x) {
+        var it = { code: x[0], name: x[1] }, ln = el('div', 'line tap'), armed = 0, no = el('button', 'pill nobtn', L('غير موجود', 'Not there'));
+        no.type = 'button';
+        no.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (Date.now() - armed > 5000) {
+            armed = Date.now(); no.classList.add('bad'); no.textContent = L('بحثت عنه؟ اضغط للتأكيد', 'Looked for it? Tap to confirm');
+            setTimeout(function () { if (Date.now() - armed >= 5000) { no.classList.remove('bad'); no.textContent = L('غير موجود', 'Not there'); } }, 5100);
+            return;
+          }
+          bump(c, it, 0, true);
+          draw();
+        });
+        add(ln, add(el('div', 'row'), el('div', 'grow', it.name), no), add(el('div', 'row muted small'), ltr(it.code), el('span', 'grow'), el('span', null, secName(e, x[2]))));
+        ln.addEventListener('click', function () { countSheet(c, it, draw); });
+        list.appendChild(ln);
+      });
+      more.style.display = rows.length > shown ? '' : 'none';
+    }
+    expWatch(draw, alive);
+    draw();
+    if (!expOf(id) && !(EXR[id] && (EXR[id].busy || EXR[id].err))) expRead(c);
   }
 
   /* ---------- items not in SMACC, recorded while counting (owner, build 17: "if we have not find an item can we
@@ -4713,6 +5316,7 @@ window.ZodForm = (function () {
     if (!x) { x = { code: row.code, name: row.name, counted: 0, sys: null, cost: null, t: 0 }; c.items.push(x); }
     x.counted = Math.round((x.counted + n.counted) * 1000) / 1000;
     x.t = Date.now(); x.nw = 1;
+    if (!x.t0) x.t0 = n.t || x.t;
     if (n.bc && x.bc !== 2) x.bc = 1;
     delete x.sentNo;
     n.code = row.code; n.codeName = row.name; n.at = Date.now();
@@ -4756,8 +5360,8 @@ window.ZodForm = (function () {
       img.alt = '';
       var showPic = function () { img.style.display = pic ? '' : 'none'; if (pic) img.src = pic; };
       add(p, el('h3', null, isNew ? L('صنف غير موجود في SMACC', 'An item not in SMACC') : n.name),
-        note('warn', L('يُسجّل في هذا الجرد فقط، ولا يُنشأ في SMACC من الجوال. يُنشئه المكتب في SMACC بنفس الباركود، ثم «إنهاء الجرد» يجده ويرسل كميته مع التسوية.',
-          'Recorded in this count only; it is not created in SMACC from the phone. The office creates it in SMACC with the same barcode, then "Finish the count" finds it and sends its quantity with the adjustment.')),
+        note('warn', L('يُسجّل في هذا الجرد فقط، ولا يُنشأ في SMACC من الجوال. يُنشئه المكتب في SMACC من الملف الذي ترسله.',
+          'Recorded in this count only; it is not created in SMACC from the phone. The office creates it in SMACC from the file you send.')),
         field(L('اسم الصنف', 'Item name'), name),
         add(el('label', 'fld'), el('span', null, L('الباركود (إن وُجد)', 'Barcode (if it has one)')),
           add(el('div', 'bcrow'), bc, canScan() ? scanBtn(function (code) { if (code) bc.value = bcKey(code); }) : null)));
@@ -4846,7 +5450,7 @@ window.ZodForm = (function () {
             }, function (e) { if (my === fr) { found.textContent = ''; if (e && e.auth) showLogin(); } });
           }, 500);
         });
-        add(p, el('h4', null, L('أُنشئ في SMACC؟', 'Created in SMACC?')), el('div', 'muted small', L('اختر الصنف من SMACC لتدخل كميته في التسوية.', 'Pick the item from SMACC so its quantity goes into the adjustment.')), findIn, found);
+        add(p, el('h4', null, L('أُنشئ في SMACC؟', 'Created in SMACC?')), el('div', 'muted small', L('اختر الصنف من SMACC لتدخل كميته في المعدود.', 'Pick the item from SMACC so its quantity goes into the counted list.')), findIn, found);
         var armed = 0, del = btnOf('ghost', L('حذف هذا الصنف من الجرد', 'Remove this item from the count'), function () {
           if (Date.now() - armed > 4000) { armed = Date.now(); del.textContent = L('اضغط مرة أخرى للحذف', 'Tap again to remove'); return; }
           cntNews(c).splice(cntNews(c).indexOf(n), 1);
@@ -4874,7 +5478,8 @@ window.ZodForm = (function () {
         add(el('div', 'row muted small wrap'), ltr(dmy(new Date(c.created))), cntWho(c) ? el('span', null, ' · ' + cntWho(c)) : null, el('span', 'grow'),
           el('span', null, qty(c.items.length) + L(' صنف', ' items') + (d && c.sent.length ? ' · ' + d + L(' لم تُرسل', ' not sent') : '') +
             (cntNews(c).length ? ' · ' + cntNews(c).length + L(' غير موجود في SMACC', ' not in SMACC') : '')),
-          c.sent.length ? el('span', 'pill ok', L('تسويات: ', 'Adjustments: ') + c.sent.length) : null));
+          c.sent.length ? el('span', 'pill ok', L('تسويات: ', 'Adjustments: ') + c.sent.length) : null,
+          c.done ? el('span', 'pill ok', L('أُرسل للمكتب', 'Sent to the office')) : null));
       card.addEventListener('click', function () { go('inv/c/' + id); });
       list.appendChild(card);
     });
@@ -4882,20 +5487,25 @@ window.ZodForm = (function () {
     if (can('stockadjustmentpage')) add(view, btnOf('ghost', L('تسويات المخزون في SMACC', 'Stock adjustments in SMACC'), function () { go('adj'); }));
     if (can('itemcardopeningstockpage')) add(view, btnOf('ghost', L('مخزون أول المدة', 'Opening stock'), function () { go('new/os'); }));
     add(view, el('h2', null, L('طريقة الجرد', 'How to count')), el('div', 'card small muted pre', L(
-      '• اختر الفرع، ثم امسح الباركود بالكاميرا أو بقارئ الباركود، أو اكتب الرمز واضغط إدخال.\n• الوضع السريع: كل مسح يضيف 1 بدون نافذة، مناسب للعد قطعة قطعة. الصنف المختار بالاسم تفتح نافذته دائماً.\n• صنف بلا باركود: ابحث عنه بالاسم، ثم امسح باركوده في خانة «باركود الصنف» ليُضاف إلى الصنف في SMACC. أو امسح الباركود أولاً ثم اختر الصنف بالاسم.\n• الجرد أعمى دائماً: لا تظهر كمية SMACC ولا الفروقات ولا قيمتها في الجرد، ولا يظهر المخزون في أي شاشة من التطبيق ما دام على الجوال جرد لم يُرسل. تظهر الفروقات بعد الحفظ في تسوية المخزون في SMACC.\n• «إنهاء الجرد» يعرض الأصناف المعدودة، ويصدّرها إلى Excel، ويرسلها إلى SMACC كتسوية مخزون.\n• عدة جوالات: لكل جوال حساب دخوله وجرده وتسويته. اسم من يعدّ يُكتب عند بدء الجرد، ويظهر في الجرد وملف Excel وفي رقم مرجع التسوية، ويسجّل SMACC الحساب الذي حفظ التسوية.\n• عُدّ الصنف كله (كل أماكنه) في جوال واحد: التسوية تضع كمية الصنف، فتسوية جوال آخر لنفس الصنف تحل محل الأولى ولا تُضاف إليها.\n• أرسل الجرد إلى SMACC كتسوية مخزون بعد العد مباشرة، قبل أي بيع أو تحويل في الفرع.\n• صنف غير موجود في SMACC: «+ صنف غير موجود في SMACC»، أو الزر تحت «لا يوجد صنف»: اسمه وباركوده وصورته وكميته. يُسجّل في الجرد فقط ولا يُنشأ في SMACC من الجوال، ويظهر في «إنهاء الجرد» وفي ملف Excel. بعد أن يُنشئه المكتب في SMACC بنفس الباركود، «ابحث عنها في SMACC» تُدخل كميته في التسوية.\n• صنف عليه باركود: إضافة باركود ثانٍ له تحتاج ضغطة ثانية بعد التنبيه.\n• صنف عُدّ بالخطأ يُحذف من نافذته ما دام لم يُرسل. الجرد نفسه لا يُحذف: يبقى على هذا الجوال.\n• باركود الصنف اختياري: صنف بلا باركود في SMACC تظهر في نافذته رسالة لمسح باركوده، وعليه «بلا باركود» في القائمة. يُحفظ الباركود في SMACC في أول توقف عن المسح.',
-      '• Pick the branch, then scan barcodes with the camera or a barcode reader, or type the code and press Enter.\n• Quick mode: each scan adds 1 with no window, for counting piece by piece. An item picked by name always opens its window.\n• An item with no barcode: find it by name, then scan its barcode in the "Item barcode" box to add it to the item in SMACC. Or scan the barcode first, then pick the item by name.\n• Every count is blind: no SMACC quantity, difference or value shows in the count, and no screen of the app shows stock while this phone has a count not yet sent. The differences show after saving, in SMACC\'s stock adjustment.\n• "Finish the count" lists the items counted, exports them to Excel and sends them to SMACC as a stock adjustment.\n• Several phones: each phone has its own login, count and adjustment. The name of the person counting is typed when the count starts and shows on the count, in the Excel file and in the adjustment\'s reference; SMACC records the login that saved the adjustment.\n• Count all of an item (every place it is in) on one phone: an adjustment sets the item\'s quantity, so another phone\'s adjustment of the same item replaces the first instead of adding to it.\n• Send the count to SMACC as a stock adjustment straight after counting, before any sale or transfer in the branch.\n• An item not in SMACC: "+ Item not in SMACC", or the button under "No item": its name, barcode, photo and quantity. It is recorded in the count only, not created in SMACC from the phone, and shows in "Finish the count" and in the Excel file. Once the office creates it in SMACC with the same barcode, "Look for them in SMACC" puts its quantity into the adjustment.\n• An item that has a barcode: adding a second one needs a second tap after the warning.\n• An item counted by mistake can be removed in its window while it is not sent. The count itself cannot be deleted: it stays on this phone.\n• The item barcode is optional: an item with no barcode in SMACC asks for one in its window and shows "No barcode" in the list. The barcode is saved in SMACC at the first pause in scanning.')));
+      '• اختر الفرع، ثم امسح الباركود بالكاميرا أو بقارئ الباركود، أو اكتب الرمز واضغط إدخال.\n• الوضع السريع: كل مسح يضيف 1 بدون نافذة، مناسب للعد قطعة قطعة. الصنف المختار بالاسم تفتح نافذته دائماً.\n• صنف بلا باركود: ابحث عنه بالاسم، ثم امسح باركوده في خانة «باركود الصنف» ليُضاف إلى الصنف في SMACC. أو امسح الباركود أولاً ثم اختر الصنف بالاسم.\n• الجرد أعمى دائماً: لا تظهر كمية SMACC ولا الفروقات ولا قيمتها، ولا يظهر المخزون في أي شاشة من التطبيق ما دام على الجوال جرد لم يُرسل للمكتب.\n• «لم يُعدّ بعد»: أصناف الفرع التي لها مخزون ولم تُعدّ على هذا الجوال، بدون كميات. اختر أقسامك وعُدّ كل صنف. إذا بحثت عنه ولم تجده اضغط «غير موجود» مرتين.\n• «إنهاء الجرد» يرسل للمكتب ملف Excel فيه عدد كل صنف ووقت عدّه. لا يُحفظ شيء في SMACC من الجوال: المكتب يراجع العدد ثم يُدخل التسوية.\n• عدة جوالات: لكل جوال جرده وملفه، ولا يرى عدّ الجوالات الأخرى، فقسّموا الأقسام بينكم. اسم من يعدّ يُكتب عند بدء الجرد ويظهر في الملف.\n• عُدّ الصنف كله (كل أماكنه) في جوال واحد.\n• عدد كبير (200 أو أكثر): يسأل التطبيق هل هو حبات أم كراتين، ويحسب الحبات.\n• صنف غير موجود في SMACC: «+ صنف غير موجود في SMACC»، أو الزر تحت «لا يوجد صنف»: اسمه وباركوده وصورته وكميته. يُسجّل في الجرد فقط ولا يُنشأ في SMACC من الجوال، ويظهر في ملف Excel ليُنشئه المكتب.\n• صنف عليه باركود: إضافة باركود ثانٍ له تحتاج ضغطة ثانية بعد التنبيه.\n• صنف عُدّ بالخطأ يُحذف من نافذته ما دام لم يُرسل. الجرد نفسه لا يُحذف: يبقى على هذا الجوال.\n• باركود الصنف اختياري: صنف بلا باركود في SMACC تظهر في نافذته رسالة لمسح باركوده، وعليه «بلا باركود» في القائمة. يُحفظ الباركود في SMACC في أول توقف عن المسح.',
+      '• Pick the branch, then scan barcodes with the camera or a barcode reader, or type the code and press Enter.\n• Quick mode: each scan adds 1 with no window, for counting piece by piece. An item picked by name always opens its window.\n• An item with no barcode: find it by name, then scan its barcode in the "Item barcode" box to add it to the item in SMACC. Or scan the barcode first, then pick the item by name.\n• Every count is blind: no SMACC quantity, difference or value shows, and no screen of the app shows stock while this phone has a count not yet sent to the office.\n• "Not counted yet": the branch\'s items with stock that are not counted on this phone, without quantities. Choose your sections and count each item. If you looked and it is not there, tap "Not there" twice.\n• "Finish the count" sends the office an Excel file with each item\'s count and the time it was counted. Nothing is saved in SMACC from the phone: the office checks the count, then enters the adjustment.\n• Several phones: each phone has its own count and file and does not see the others, so share out the sections. The name of the person counting is typed when the count starts and shows in the file.\n• Count all of an item (every place it is in) on one phone.\n• A large number (200 or more): the app asks if it is pieces or cartons, and works out the pieces.\n• An item not in SMACC: "+ Item not in SMACC", or the button under "No item": its name, barcode, photo and quantity. It is recorded in the count only, not created in SMACC from the phone, and shows in the Excel file for the office to create.\n• An item that has a barcode: adding a second one needs a second tap after the warning.\n• An item counted by mistake can be removed in its window while it is not sent. The count itself cannot be deleted: it stays on this phone.\n• The item barcode is optional: an item with no barcode in SMACC asks for one in its window and shows "No barcode" in the list. The barcode is saved in SMACC at the first pause in scanning.')));
   }
   function newCountSheet() {
     openSheet(function (p) {
       var name = el('input'); name.value = L('جرد ', 'Count ') + dmy(new Date());
       var by = el('input'); by.placeholder = L('اسم من يعدّ', 'Name of the person counting');
       try { by.value = localStorage.getItem('zodapp|counter') || ''; } catch (e) { by.value = ''; }
-      var whBox = el('div'), pick = { wh: '', whName: '' };
+      var whBox = el('div'), ownBox = el('div'), pick = { wh: '', whName: '' }, own = { wh: '', whName: '', ok: '' };
       whBox.appendChild(spinner());
-      add(p, el('h3', null, L('جرد جديد', 'New count')), field(L('اسم الجرد', 'Name'), name), field(L('العادّ', 'Counted by'), by), whBox,
-        el('div', 'muted small', L('جرد أعمى: لا تظهر كمية SMACC ولا الفروقات.', 'Blind count: SMACC\'s quantities and the differences are not shown.')),
+      add(p, el('h3', null, L('جرد جديد', 'New count')), field(L('اسم الجرد', 'Name'), name), field(L('العادّ', 'Counted by'), by), whBox, ownBox,
+        el('div', 'muted small', L('جرد أعمى: لا تظهر كمية SMACC ولا الفروقات. عند الانتهاء يُرسل ملف Excel للمكتب.', 'Blind count: SMACC\'s quantities and the differences are not shown. At the end an Excel file goes to the office.')),
         btnOf('', L('بدء الجرد', 'Start counting'), function () {
           if (!pick.wh) { toast(L('اختر الفرع', 'Choose the branch')); return; }
+          if (own.wh && pick.wh !== own.wh && own.ok !== pick.wh) {   // a login SMACC holds to its own branch: helping in another one, or a wrong pick
+            own.ok = pick.wh; buzz(120); ownBox.textContent = '';
+            ownBox.appendChild(note('warn', L('حسابك على: ', 'Your login is on: ') + own.whName + L('. الجرد سيكون لـ: ', '. This count is for: ') + pick.whName + L('. اضغط «بدء الجرد» مرة أخرى إذا كان صحيحاً.', '. Tap "Start counting" again if that is right.')));
+            return;
+          }
           var who = by.value.replace(/\s+/g, ' ').trim(), user = '';
           if (!who) { toast(L('اكتب اسم من يعدّ', 'Type the name of the person counting')); by.focus(); return; }
           try { user = localStorage.getItem('zodapp|user') || ''; localStorage.setItem('zodapp|counter', who); } catch (e) { /* ignore */ }
@@ -4907,14 +5517,11 @@ window.ZodForm = (function () {
       codeList('INV_WarehouseNames', '0').then(function (whs) {
         whBox.textContent = '';
         var lk = lockFor('cnt');
-        if (lk.whOff && lk.wh) {
-          var f0 = whByCode(whs, lk.wh);
-          pick.wh = lk.wh; pick.whName = f0 ? f0.name : lk.whName || lk.wh;
-          whBox.appendChild(fixedRow(L('الفرع', 'Branch'), pick.whName));
-          return;
-        }
+        // a login held to one branch: that branch is chosen, and another one can be (the count is a file for the
+        // office, not a SMACC document; owner 17/12/2026: "some users ... are locked to the warehouse they at")
+        if (lk.whOff && lk.wh) { var f0 = whByCode(whs, lk.wh); own.wh = lk.wh; own.whName = f0 ? f0.name : lk.whName || lk.wh; }
         var s = selectEl([['', L('اختر…', 'Choose…')]].concat(whs.map(function (x) { return [x.code, x.name]; })), lk.wh || S.wh || '');
-        var upd = function () { var f = whByCode(whs, s.value); pick.wh = s.value; pick.whName = f ? f.name : ''; };
+        var upd = function () { var f = whByCode(whs, s.value); pick.wh = s.value; pick.whName = f ? f.name : ''; ownBox.textContent = ''; };
         s.addEventListener('change', upd); upd();
         whBox.appendChild(field(L('الفرع', 'Branch'), s));
       }, function () { whBox.textContent = L('تعذر تحميل الفروع', 'Could not load the branches'); });
@@ -4923,6 +5530,7 @@ window.ZodForm = (function () {
   function screenCount(id, alive) {
     var c = cntLoad(id);
     if (!c) { location.replace('#/inv'); return; }
+    if (c.done) { screenSent(c, id); return; }
     setBar(c.name, true, IC.chart, function () { go('inv/d/' + id); });
     var inp = el('input'), run = 0, tm = 0, all = false, SQ = [], sqBusy = false;
     inp.type = 'search'; inp.placeholder = L('امسح أو اكتب الرمز أو الاسم', 'Scan or type a code or name'); inp.setAttribute('enterkeyhint', 'go');
@@ -4965,10 +5573,17 @@ window.ZodForm = (function () {
     bcWatch(drawBcLine, alive);
     if (canLink()) bcRun();   // links left from before (e.g. after signing in again); bcRun waits for a pause
     factsLater(c);
+    var leftBtn = btnOf('ghost', '', function () { go('inv/l/' + id); });
+    function drawLeft() {
+      var l = leftOf(c);
+      leftBtn.textContent = (l ? L('لم يُعدّ بعد', 'Not counted yet') + ' (' + qty(l.length) + ')' : expState(c) || L('لم يُعدّ بعد', 'Not counted yet')) + (c.cats && c.cats.length && l ? L(' · أقسامي', ' · my sections') : '');
+    }
+    expWatch(drawLeft, alive);
+    expAuto(c);
     add(view, add(el('div', 'search row'), inp, canScan() ? scanBtn(function (code) { if (code && alive()) scanIn(latin(code).trim(), true); }) : null),
       add(el('div', 'card'), add(el('div', 'row'), el('div', 'grow', c.whName || c.wh), c.blind ? el('span', 'pill zero', L('جرد أعمى', 'Blind')) : null),
         cntWho(c) ? el('div', 'muted small', L('العادّ: ', 'Counted by: ') + cntWho(c)) : null, sum, bcLine),
-      add(el('div', 'chips'), quick, newChip), pendBox, res, listH, list, more, newsH, newsList,
+      add(el('div', 'chips'), quick, newChip), leftBtn, pendBox, res, listH, list, more, newsH, newsList,
       add(el('div', 'row2'), btnOf('ghost', c.blind ? L('إنهاء الجرد', 'Finish the count') : L('الفروقات', 'Differences'), function () { go('inv/d/' + id); }), btnOf('ghost', L('تصدير Excel', 'Export (Excel)'), function () { cntCsv(c); })));
     function drawList() {
       if (!alive()) return;
@@ -4983,6 +5598,7 @@ window.ZodForm = (function () {
             !c.blind && d != null ? add(el('span', 'pill ' + (d > 0 ? 'ok' : d < 0 ? 'bad' : 'zero')), ltr((d > 0 ? '+' : '') + qty(d))) : null,
             it.sentNo ? el('span', 'pill', c.blind ? L('أُرسل', 'Sent') : it.sentNo === '=' ? L('مطابق', 'Matched') : L('في تسوية', 'Adjusted')) : null,
             it.nw ? el('span', 'pill', L('جديد', 'New')) : null,
+            it.box ? el('span', 'pill', L('كراتين', 'Cartons')) : null,
             it.bc === 0 && canLink() ? el('span', 'pill bad', L('بلا باركود', 'No barcode')) : null));
         ln.addEventListener('click', function () { countSheet(c, it, function () { drawList(); focusBack(c.cam); }); });
         list.appendChild(ln);
@@ -4995,6 +5611,7 @@ window.ZodForm = (function () {
       nws.forEach(function (n) { newsList.appendChild(newsLine(n, function () { newItem(null, n); })); });
       sum.textContent = qty(c.items.length) + L(' صنف معدود', ' items counted') + ' · ' + L('مجموع الكميات ', 'total quantity ') + qty(c.items.reduce(function (s, it) { return s + it.counted; }, 0)) +
         (nws.length ? ' · ' + nws.length + L(' غير موجود في SMACC', ' not in SMACC') : '');
+      drawLeft();
     }
     function focusBack(cam) {   // after the camera, no keyboard popping up after each item; a barcode reader types into the box
       if (cam) { var a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); return; }
@@ -5019,7 +5636,7 @@ window.ZodForm = (function () {
     }
     function showRows(rows) {   // search results: no stock (blind count)
       rows.slice(0, 30).forEach(function (it) {
-        var x = cntFind(c, it.code), card = itemRow(it, '', x ? add(el('span', 'pill'), document.createTextNode(L('معدود ', 'Counted ')), ltr(qty(x.counted))) : null);
+        var x = cntFind(c, realCode(c, it.code)), card = itemRow(it, '', x ? add(el('span', 'pill'), document.createTextNode(L('معدود ', 'Counted ')), ltr(qty(x.counted))) : null);
         card.addEventListener('click', function () { found(it, 'pick', c.cam); });
         res.appendChild(card);
       });
@@ -5097,6 +5714,7 @@ window.ZodForm = (function () {
     if (!c.cam) setTimeout(function () { inp.focus(); }, 150);
   }
   function countSheet(c, it, after, link, viaBc) {   // link: a scanned barcode SMACC did not know, for this item; viaBc: found by its barcode
+    if (realCode(c, it.code) !== it.code) it = { code: realCode(c, it.code), name: it.name };
     var x = cntFind(c, it.code);
     openSheet(function (p) {
       var have = x ? x.counted : 0, n = numIn('', have ? '+ 0' : '0'), info = el('div', 'card');
@@ -5114,14 +5732,49 @@ window.ZodForm = (function () {
           document.createTextNode(L(' بهذا الصنف عند الحفظ (امسحه من خانة الباركود بالأسفل إن كان خطأ).', ' will be linked to this item when you save (clear it from the barcode box below if this is wrong).'))) : null,
         info,
         field(have ? L('أضف كمية، أو اكتب العدد كاملاً واضغط «تعيين»', 'Add a quantity, or type the full count and tap "Set"') : L('الكمية المعدودة', 'Counted quantity'), n));
+      /* A very large number (owner, 17/12/2026: 'Asks "pieces or cartons?"'): at فرع الإنارة a tape was saved as 1,000
+         cartons instead of pieces. The limit is the same for every item, so the question says nothing about SMACC's
+         quantity (11 of البلدية's 1,137 items have 200 or more). The answer goes into the Excel file. */
+      var ask = el('div'), zeroAt = 0, sure = '';
+      var askBig = function (v, set) {
+        ask.textContent = ''; buzz(250); n.blur();
+        add(ask, add(el('div', 'note warn'), document.createTextNode(L('العدد كبير: ', 'A large number: ')), ltr(qty(v)), document.createTextNode(L('. هل هو عدد الحبات أم الكراتين؟', '. Is it pieces or cartons?'))),
+          add(el('div', 'row2'),
+            btnOf('', L('حبات', 'Pieces'), function () { sure = 'p'; done(set); }),
+            btnOf('ghost', L('كراتين', 'Cartons'), function () {
+              var per = numIn('', '0'), out = el('div', 'muted small'), total = function () { var k = readNum(per); return k > 0 ? Math.round(v * k * 1000) / 1000 : null; };
+              per.addEventListener('input', function () { var t = total(); out.textContent = t == null ? '' : L('المجموع بالحبات: ', 'Total in pieces: ') + qty(t); });
+              ask.textContent = '';
+              add(ask, add(el('div', 'note warn'), ltr(qty(v)), document.createTextNode(L(' كرتون', ' cartons'))), field(L('كم حبة في الكرتون الواحد؟', 'How many pieces are in one carton?'), per), out,
+                btnOf('', L('حفظ بالحبات', 'Save as pieces'), function () {
+                  var t = total();
+                  if (t == null) { toast(L('اكتب عدد الحبات في الكرتون', 'Type how many pieces are in a carton')); per.focus(); return; }
+                  sure = qty(v) + ' × ' + qty(readNum(per)); n.value = String(t); done(set);
+                }));
+              per.focus();
+            })),
+          el('div', 'muted small', L('خطأ في الرقم؟ عدّله في الخانة ثم احفظ.', 'Wrong number? Change it in the box, then save.')));
+        if (ask.scrollIntoView) ask.scrollIntoView({ block: 'center' });
+      };
+      n.addEventListener('input', function () { ask.textContent = ''; sure = ''; zeroAt = 0; });
       var done = function (set) {
         // a barcode reader scanning while this window is open types the barcode here: not a quantity
         if (/^\d{8,}$/.test(latin(n.value).replace(/[\s,]/g, ''))) { toast(L('هذا رقم باركود وليس كمية', 'That is a barcode, not a quantity'), 3000); buzz(300); n.value = ''; n.focus(); return; }
         var v = readNum(n);
         if (v == null || !(v >= 0) || (!set && v === 0)) { toast(L('اكتب كمية صحيحة', 'Type a valid quantity')); return; }
+        if (set && v === 0 && !(x && x.z) && Date.now() - zeroAt > 8000) {   // 0 must mean "looked for, not there"
+          zeroAt = Date.now(); buzz(120); ask.textContent = '';
+          ask.appendChild(note('warn', L('الكمية 0 تعني أنك بحثت عن الصنف ولم تجده. اضغط مرة أخرى للتأكيد.', '0 means you looked for this item and it is not there. Tap again to confirm.')));
+          return;
+        }
+        if (v >= BIG && !sure) { askBig(v, set); return; }
         var b2 = bcB.input ? bcKey(bcB.input.value) : '';
         if (b2 && !bcSame(b2, bcB.linked) && bcB.ok && !bcB.ok(b2)) return;   // a second barcode: tap again
         var y = bump(c, it, v, set);
+        if (sure) {   // what was answered goes into the office's file
+          if (sure === 'p') y.big = 1; else y.box = (y.box ? y.box + ' + ' : '') + sure;
+          cntSave(c);
+        }
         // barcode known for the item: 2 linked from this phone, 1 has one in SMACC, 0 none (the count list shows "No barcode")
         var bc = bcB.linked ? 2 : viaBc || (bcB.known && bcB.known.length) ? 1 : bcB.known ? 0 : y.bc;
         if (bc !== y.bc && !(y.bc === 2 && bc !== 2)) { y.bc = bc; cntSave(c); }
@@ -5137,9 +5790,10 @@ window.ZodForm = (function () {
       };
       if (have) add(p, add(el('div', 'row2'), btnOf('ghost', '= ' + L('تعيين', 'Set'), function () { done(true); }), btnOf('', '+ ' + L('إضافة', 'Add'), function () { done(false); })));
       else p.appendChild(btnOf('', L('حفظ', 'Save'), function () { done(true); }));
-      n.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); done(!have); } });
+      p.appendChild(ask);
+      n.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sure = ''; done(!have); } });
       bcB = barcodeBox(p, it, c.id, link);
-      if (x && !x.sentNo) {   // an item counted by mistake, not sent yet (the count itself cannot be deleted)
+      if (x && !x.sentNo && x.sq == null) {   // an item counted by mistake, not sent yet (the count itself cannot be deleted)
         var armed = 0, del = btnOf('ghost', L('حذف هذا الصنف من الجرد', 'Remove this item from the count'), function () {
           if (Date.now() - armed > 4000) { armed = Date.now(); del.textContent = L('اضغط مرة أخرى للحذف', 'Tap again to remove'); return; }
           c.items.splice(c.items.indexOf(x), 1);
@@ -5152,6 +5806,38 @@ window.ZodForm = (function () {
       setTimeout(function () { if (document.body.classList.contains('sheet') && n.isConnected) n.focus(); }, 200);   // not after a quick save: the keyboard would come up
     });
   }
+  /* A count sent to the office is closed: nothing in it can be changed unless "Continue counting" is tapped, and the
+     next file then says how many times it was opened again and which quantities changed after the first file (stock is
+     shown on this phone again once the count is sent). */
+  function screenSent(c, id) {
+    setBar(c.name, true);
+    var card = el('div', 'card'), list = el('div', 'card lines'), l = leftOf(c), shown = 60,
+      more = btnOf('ghost', L('عرض المزيد', 'Show more'), function () { shown += 300; draw(); });
+    kv(card, L('الفرع', 'Branch'), c.whName || c.wh);
+    kv(card, L('العادّ', 'Counted by'), cntWho(c));
+    kv(card, L('أصناف معدودة', 'Items counted'), qty(c.items.length), true);
+    if (l) kv(card, L('لم يُعدّ بعد', 'Not counted yet') + (c.cats && c.cats.length ? L(' (أقسامي)', ' (my sections)') : ''), qty(l.length), true);
+    if (cntNews(c).length) kv(card, L('غير موجود في SMACC', 'Not in SMACC'), qty(cntNews(c).length), true);
+    var armed = 0, again = btnOf('ghost', L('متابعة العدّ', 'Continue counting'), function () {
+      if (Date.now() - armed > 5000) { armed = Date.now(); again.textContent = L('سيظهر في الملف أن الجرد فُتح مرة أخرى. اضغط للتأكيد', 'The file will say the count was opened again. Tap to confirm'); return; }
+      c.done = 0; c.re = (c.re || 0) + 1;
+      if (cntSave(c)) { if (route()[1] === 'c') render(); else location.replace('#/inv/c/' + id); }
+    });
+    var rows = c.items.slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
+    function draw() {
+      list.textContent = '';
+      rows.slice(0, shown).forEach(function (it) {
+        add(list, add(el('div', 'line'), add(el('div', 'row'), el('div', 'grow', it.name), add(el('b', 'amt'), ltr(qty(it.counted)))),
+          add(el('div', 'row muted small'), ltr(it.code), el('span', 'grow'), ltr(hm(it.t || c.done)))));
+      });
+      more.style.display = rows.length > shown ? '' : 'none';
+    }
+    draw();
+    list.style.display = rows.length ? '' : 'none';
+    add(view, note('ok', L('انتهى هذا الجرد وأُرسل للمكتب: ', 'This count is finished and went to the office: ') + dmy(new Date(c.done)) + ' ' + hm(c.done)), card,
+      btnOf('', L('إرسال الملف مرة أخرى', 'Send the file again'), function () { cntCsv(c, true); }), again,
+      el('h2', null, L('المعدود', 'Counted') + ' (' + rows.length + ')'), list, more);
+  }
   function screenFinish(c, id) {   // a blind count's end: what was counted, export, send; no SMACC figures
     setBar(L('إنهاء الجرد', 'Finish the count'), true);
     var sumC = el('div', 'card'), list = el('div', 'card lines'), acts = el('div');
@@ -5161,6 +5847,8 @@ window.ZodForm = (function () {
     kv(sumC, L('أصناف معدودة', 'Items counted'), qty(c.items.length), true);
     kv(sumC, L('مجموع الكميات', 'Total quantity'), qty(total), true);
     if (c.sent.length) kv(sumC, L('أُرسل في التسويات', 'Sent in adjustments'), c.sent.map(function (s) { return s.no || '?'; }).join(' · '), true);
+    var lf = leftOf(c), mineOnly = c.cats && c.cats.length ? L(' (أقسامي)', ' (my sections)') : '';
+    if (lf) kv(sumC, L('لم يُعدّ بعد', 'Not counted yet') + mineOnly, qty(lf.length), true);
     var noBc = c.items.filter(function (it) { return it.bc === 0; }).length;
     if (noBc && canLink()) kv(sumC, L('بلا باركود في SMACC', 'No barcode in SMACC'), qty(noBc), true);
     var nws = cntNews(c), nwOpen = nws.filter(function (n) { return !n.code; });
@@ -5182,8 +5870,8 @@ window.ZodForm = (function () {
         nl.appendChild(newsLine(n, function () { newItemSheet(c, n, {}, render, null); }));
       });
       add(newsBox, el('h2', null, L('غير موجود في SMACC', 'Not in SMACC') + ' (' + nws.length + ')'),
-        el('div', 'muted small', L('أنشئ هذه الأصناف في SMACC على الكمبيوتر بنفس الباركود، ثم اضغط «ابحث عنها في SMACC» لتدخل كمياتها في التسوية. صنف بلا باركود: افتحه واختر صنفه من SMACC.',
-          'Create these items in SMACC on the PC with the same barcode, then tap "Look for them in SMACC" so their quantities go into the adjustment. An item with no barcode: open it and pick its SMACC item.')), nl);
+        el('div', 'muted small', L('تُرسل في الملف ليُنشئها المكتب. إذا أنشأها المكتب الآن بنفس الباركود، اضغط «ابحث عنها في SMACC» لتدخل في المعدود.',
+          'They go in the file for the office to create. If the office has just created them with the same barcode, tap "Look for them in SMACC" to move them to the counted list.')), nl);
       if (nwOpen.some(function (n) { return n.bc; })) {
         var fb = btnOf('ghost', L('ابحث عنها في SMACC', 'Look for them in SMACC'), function () {
           fb.disabled = true; fb.textContent = L('جارٍ البحث…', 'Looking…');
@@ -5192,8 +5880,27 @@ window.ZodForm = (function () {
         newsBox.appendChild(fb);
       }
     }
-    acts.appendChild(btnOf('ghost', L('تصدير Excel', 'Export (Excel)'), function () { cntCsv(c); }));
-    if (can('stockadjustmentpage') && left) acts.appendChild(btnOf('', L('إرسال الجرد إلى SMACC كتسوية مخزون', 'Send the count to SMACC as a stock adjustment') + ' (' + left + ')', function () { go('new/sa/' + id); }));
+    var leftBox = el('div');
+    if (!lf) add(leftBox, note('warn', L('قائمة أصناف الفرع لم تُقرأ بعد، فلا يُعرف ما الذي لم يُعدّ.', 'The branch\'s items are not read yet, so what is left to count is not known.')), btnOf('ghost', L('لم يُعدّ بعد', 'Not counted yet'), function () { go('inv/l/' + id); }));
+    else if (lf.length) add(leftBox, note('warn', L('باقي ', 'Left: ') + qty(lf.length) + L(' صنف له مخزون ولم يُعدّ', ' items with stock, not counted') + mineOnly + '.'), btnOf('ghost', L('عرض ما لم يُعدّ', 'Show what is not counted'), function () { go('inv/l/' + id); }));
+    else if (c.items.length) leftBox.appendChild(note('ok', L('كل الأصناف معدودة', 'Every item is counted') + mineOnly));
+    if (c.items.length || nws.length) {
+      var sendAt = 0, send = btnOf('', L('إنهاء الجرد وإرساله للمكتب (Excel)', 'Finish and send to the office (Excel)'), function () {
+        if ((!lf || lf.length) && Date.now() - sendAt > 6000) {
+          sendAt = Date.now();
+          send.textContent = lf ? L('باقي ', 'Left: ') + qty(lf.length) + L(' صنف لم يُعدّ. اضغط مرة أخرى للإرسال', ' items not counted. Tap again to send') : L('اضغط مرة أخرى للإرسال', 'Tap again to send');
+          return;
+        }
+        if (!cntCsv(c, true)) return;
+        c.items.forEach(function (it) { if (it.sq == null) it.sq = it.counted; });   // what the first file said
+        c.done = Date.now(); c.outs = (c.outs || 0) + 1;
+        cntSave(c);
+        render();
+      });
+      acts.appendChild(send);
+    }
+    acts.appendChild(btnOf('ghost', L('نسخة Excel بدون إنهاء', 'A copy in Excel, not finished'), function () { cntCsv(c); }));
+    if (SEND_ADJ && can('stockadjustmentpage') && left) acts.appendChild(btnOf('', L('إرسال الجرد إلى SMACC كتسوية مخزون', 'Send the count to SMACC as a stock adjustment') + ' (' + left + ')', function () { go('new/sa/' + id); }));
     // a count cannot be deleted (owner, build 16: "they shouldnt be able to delete the counting"); only one with
     // nothing counted in it yet (started by mistake: it would hide stock on this phone for 3 days)
     if (!c.items.length && !nws.length) {
@@ -5205,12 +5912,13 @@ window.ZodForm = (function () {
       });
       acts.appendChild(del);
     }
-    add(view, note('ok', L('جرد أعمى: كمية SMACC والفروقات لا تظهر في التطبيق. تظهر في تسوية المخزون في SMACC بعد الحفظ.', 'Blind count: SMACC\'s quantities and the differences are not shown in the app. They show in SMACC\'s stock adjustment after saving.')),
-      sumC, el('h2', null, L('المعدود', 'Counted') + ' (' + rows.length + ')'), list, newsBox, acts);
+    add(view, sumC, leftBox, acts, el('div', 'muted small', L('يُرسل ملف Excel للمكتب (واتساب مثلاً) وفيه عدد كل صنف ووقت عدّه. لا يُحفظ شيء في SMACC من الجوال.', 'An Excel file goes to the office (WhatsApp, for example) with each item\'s count and its time. Nothing is saved in SMACC from the phone.')),
+      el('h2', null, L('المعدود', 'Counted') + ' (' + rows.length + ')'), list, newsBox);
   }
   function screenDiff(id, alive) {
     var c = cntLoad(id);
     if (!c) { location.replace('#/inv'); return; }
+    if (c.done) { screenSent(c, id); return; }
     if (c.blind) { screenFinish(c, id); return; }
     var busy = false, f = 'diff';
     setBar(L('الفروقات', 'Differences'), true, IC.refresh, function () { refreshSys(false); });
@@ -5281,23 +5989,39 @@ window.ZodForm = (function () {
     var s = String(v == null ? '' : v);
     return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
-  function cntCsv(c) {   // a CSV file (opens in Excel, Arabic kept) in Downloads, then Android's share
-    if (!APP || typeof APP.saveFile !== 'function') { toast(L('حدّث التطبيق لحفظ الملفات', 'Update the app to save files'), 4000); return; }
+  function cntCsv(c, fin) {   // a CSV file (opens in Excel, Arabic kept) in Downloads, then Android's share → saved? fin: the file for the office
+    if (!APP || typeof APP.saveFile !== 'function') { toast(L('حدّث التطبيق لحفظ الملفات', 'Update the app to save files'), 4000); return false; }
+    var when = function (t) { return t ? dmy(new Date(t)) + ' ' + hm(t) : ''; }, ex = expOf(c.id), lf = leftOf(c);
+    var codeOf = function (k) { return (ex && ex.al && ex.al[k]) || k; };   // the item's code, not the barcode SMACC's search gave
+    var notes = function (it) {
+      var a = [];
+      if (!it.counted) a.push(it.z ? L('بحث عنه ولم يجده', 'Looked for, not there') : L('صفر', 'Zero'));
+      if (it.box) a.push(L('كراتين: ', 'Cartons: ') + it.box);
+      if (it.big) a.push(L('عدد كبير، أكّد أنه بالحبات', 'Large number, confirmed as pieces'));
+      if (it.sq != null && it.sq !== it.counted) a.push(L('تغيّر بعد الإرسال الأول، كان ', 'Changed after the first file, was ') + it.sq);
+      if (it.nw) a.push(L('أُضيف أثناء الجرد (لم يكن في SMACC)', 'Added while counting (was not in SMACC)'));
+      if (it.sentNo) a.push(it.sentNo === '=' ? L('مطابق', 'Matched') : L('في تسوية ', 'In adjustment ') + it.sentNo);
+      return a.join(' / ');
+    };
     // barcodes (build 17, owner: "will the excel report show what barcodes were added"): what SMACC had, and
     // the ones added from this phone during this count with whether SMACC saved them
     var bcSt = { wait: L('بالانتظار', 'waiting'), busy: L('يُحفظ', 'saving'), ok: L('محفوظ', 'saved'), err: L('لم يُحفظ', 'not saved'), unsure: L('غير مؤكد', 'not sure') };
     var added = function (code) { return BCQ.filter(function (y) { return y.cnt === c.id && y.code === code; }).map(function (y) { return y.bc + ' (' + (bcSt[y.st] || y.st) + ')'; }).join(' / '); };
     var bcOf = function (it) { return it.bc === 0 ? L('لا يوجد', 'none') : it.bc === 1 ? L('موجود', 'has one') : it.bc === 2 ? L('أُضيف', 'added') : ''; };
-    var head = c.blind ? [L('الرمز', 'Code'), L('الصنف', 'Item'), L('المعدود', 'Counted'), L('أُرسل', 'Sent'), L('الباركود', 'Barcode'), L('باركود أُضيف أثناء الجرد', 'Barcode added while counting'), L('ملاحظة', 'Note')]
+    var head = c.blind ? [L('الرمز', 'Code'), L('الصنف', 'Item'), L('المعدود', 'Counted'), L('وقت العدّ', 'Time counted'), L('آخر تعديل', 'Last change'), L('ملاحظة', 'Note'), L('الباركود', 'Barcode'), L('باركود أُضيف أثناء الجرد', 'Barcode added while counting')]
       : [L('الرمز', 'Code'), L('الصنف', 'Item'), L('كمية SMACC', 'SMACC quantity'), L('المعدود', 'Counted'), L('الفرق', 'Difference'), L('متوسط التكلفة', 'Average cost'), L('قيمة الفرق', 'Difference value'), L('التسوية', 'Adjustment')];
     var rows = c.items.map(function (it) {
-      if (c.blind) return [{ code: it.code }, it.name, it.counted, it.sentNo ? L('نعم', 'Yes') : '', bcOf(it), added(it.code), it.nw ? L('أُضيف أثناء الجرد (لم يكن في SMACC)', 'Added while counting (was not in SMACC)') : ''];   // blind: no SMACC figures
+      if (c.blind) return [{ code: codeOf(it.code) }, it.name, it.counted, when(it.t0 || it.t), it.t0 && it.t - it.t0 > 60000 ? when(it.t) : '', notes(it), bcOf(it), added(it.code)];   // blind: no SMACC figures
       var d = diffOf(it), v = valOf(it);
       return [{ code: it.code }, it.name, it.sys == null ? '' : it.sys, it.counted, d == null ? '' : d, it.cost == null ? '' : it.cost, v == null ? '' : v, it.sentNo === '=' ? L('مطابق', 'Matched') : it.sentNo || ''];
     });
     var top = [c.name, c.whName || c.wh, dmy(new Date())];
     if (c.by) top.push(L('العادّ: ', 'Counted by: ') + c.by);
     if (c.user) top.push(L('دخول SMACC: ', 'SMACC login: ') + c.user);
+    var top2 = [L('بدأ الجرد: ', 'Started: ') + when(c.created), fin ? L('أُرسل: ', 'Sent: ') + when(Date.now()) : L('نسخة قبل إنهاء الجرد: ', 'Copy before finishing: ') + when(Date.now()), L('أصناف معدودة: ', 'Items counted: ') + c.items.length];
+    if (lf) top2.push(L('لم يُعدّ: ', 'Not counted: ') + lf.length + (c.cats && c.cats.length ? L(' (في الأقسام المختارة)', ' (in the sections chosen)') : ''));
+    if (c.cats && c.cats.length && ex) top2.push(L('الأقسام: ', 'Sections: ') + c.cats.map(function (k) { return secName(ex, k); }).join('، '));
+    if (c.re) top2.push(L('فُتح بعد الإرسال: ', 'Opened again after sending: ') + c.re);
     var nBc = BCQ.filter(function (y) { return y.cnt === c.id; }).length, nws = cntNews(c);
     if (nBc) top.push(L('باركود أُضيف: ', 'Barcodes added: ') + nBc);
     if (nws.length) top.push(L('غير موجود في SMACC: ', 'Not in SMACC: ') + nws.length);
@@ -5310,11 +6034,16 @@ window.ZodForm = (function () {
             n.code ? L('أُنشئ في SMACC: ', 'Created in SMACC: ') + n.code : L('بانتظار إنشائه في SMACC', 'Waiting to be created in SMACC')];
         }));
     }
-    var text = '﻿' + [top, []].concat([head], rows).map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
-    var name = (L('جرد', 'count') + '-' + (c.whName || c.wh) + (c.by ? '-' + c.by : '') + '-' + dmy(new Date()).replace(/\//g, '-') + '.csv').replace(/[\\/:*?"<>|\s]+/g, '_');
+    // the branch's items with stock nobody counted on this phone: names only, the file passes through the counter's hands
+    if (!lf) rows = rows.concat([[], [L('قائمة أصناف الفرع لم تُقرأ على هذا الجوال', 'The branch\'s items were not read on this phone')]]);
+    else if (lf.length) rows = rows.concat([[], [L('لم تُعدّ على هذا الجوال ولها مخزون في SMACC', 'Not counted on this phone, with stock in SMACC') + ': ' + lf.length], [L('الرمز', 'Code'), L('الصنف', 'Item'), L('القسم', 'Section')]],
+      lf.map(function (x) { return [{ code: codeOf(x[0]) }, x[1], secName(ex, x[2])]; }));
+    var text = '﻿' + [top, top2, []].concat([head], rows).map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+    var name = (L('جرد', 'count') + '-' + (c.whName || c.wh) + (c.by ? '-' + c.by : '') + '-' + dmy(new Date()).replace(/\//g, '-') + '-' + hm(Date.now()).replace(':', '') + '.csv').replace(/[\\/:*?"<>|\s]+/g, '_');
     var ok = false;
     try { ok = APP.saveFile(name, 'text/csv', text); } catch (e) { ok = false; }
     if (!ok) toast(L('تعذر حفظ الملف', 'Could not save the file'), 4000);
+    return ok;
   }
 
   /* sending a count as a stock adjustment: up to 150 items per adjustment (the rest go in the next one) */
@@ -5322,6 +6051,7 @@ window.ZodForm = (function () {
     var c = cntLoad(id);
     setBar(L('إرسال تسوية مخزون', 'Send a stock adjustment'), true);
     if (!c) { location.replace('#/inv'); return; }
+    if (!SEND_ADJ) { location.replace('#/inv/d/' + id); return; }
     var F = formFor('sa');
     if (!F) { view.appendChild(note('bad', L('حدّث التطبيق: هذه الشاشة تحتاج إصداراً أحدث', 'Update the app: this screen needs a newer version'))); return; }
     preStart('sa', F);
@@ -5517,7 +6247,8 @@ window.ZodForm = (function () {
           btnOf('', L('فتح قائمة التسويات', 'Open the adjustments list'), sheetLock));
         return;
       }
-      add(p, el('h3', null, L('لم يُحفظ', 'Not saved')), note('bad', fmsg(r.msg || r.notes) || L('لم يحفظ SMACC التسوية', 'SMACC did not save the adjustment')),
+      add(p, el('h3', null, L('لم يُحفظ', 'Not saved')), note('bad', r.minus ? minusMsg(r.minus, true, L('تغيّر المخزون بعد تجهيز التسوية. ارجع وأرسلها مرة أخرى.', 'The stock changed after the adjustment was prepared. Go back and send it again.'))
+        : fmsg(r.msg || r.notes) || L('لم يحفظ SMACC التسوية', 'SMACC did not save the adjustment')),
         btnOf('', L('رجوع', 'Back'), function () { closeSheet(); F.cancel().catch(noop); }));
     });
   }

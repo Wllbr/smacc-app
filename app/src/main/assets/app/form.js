@@ -48,7 +48,7 @@ window.ZodForm = (function () {
   function open(kind) {
     var P = PAGES[kind];
     if (!P) throw new Error('unknown document kind ' + kind);
-    var F = { kind: kind, msgs: [], saveCalls: [], custCalls: [], auth: false, closed: false, lost: false, onLost: null, fresh: false };
+    var F = { kind: kind, msgs: [], saveCalls: [], custCalls: [], auth: false, closed: false, lost: false, onLost: null, fresh: false, minus: null };
     var fr = document.createElement('iframe'), w = null, d = null, $ = null, loads = 0, hold = 0;
     fr.name = 'zod-app-form';
     fr.setAttribute('aria-hidden', 'true');
@@ -87,6 +87,15 @@ window.ZodForm = (function () {
         };
         nw.__zod = 1;
         w.ShowMessageOnClient = nw;
+      }
+      // no document may make stock minus: the PC add-on's own check (stock.js) inside SMACC's page. It reads the stock
+      // again when Save is pressed and stops SMACC before anything is sent; F.save gives the reason to the app.
+      if (window.ZOD_STOCK && !w.__zodNoMinus) {
+        w.__zodNoMinusHost = { say: function (x) { if (!x.off) F.minus = x; } };
+        var gs = d.createElement('script'), code = '(' + window.ZOD_STOCK + ')()';
+        gs.textContent = code;
+        (d.head || d.documentElement).appendChild(gs);
+        gs.remove();
       }
       var XP = w.XMLHttpRequest && w.XMLHttpRequest.prototype;
       if (XP && !XP.__zodForm) {   // only READS SaveRec's answer (also for SMACC's waiting calls)
@@ -802,6 +811,7 @@ window.ZodForm = (function () {
         var before = F.msgs.length, n0 = F.saveCalls.length, t0 = Date.now(), asked = null, done = false, lastMsgAt = 0;
         var btn = firstVisible('.btnSaveAddUpdate');
         if (!btn) { res({ ok: false, msg: 'SMACC\'s Save button is not there' }); return; }
+        F.minus = null;
         F.saving = true;   // the page is not closed while this runs, and closed only a little after a save
         function finish(r) {
           if (done) return;
@@ -811,6 +821,7 @@ window.ZodForm = (function () {
         }
         var iv = setInterval(function () {
           if (F.auth || F.lost) { finish({ ok: false, unsure: F.saveCalls.length > n0, auth: F.auth, msg: 'SMACC page changed' }); return; }
+          if (F.minus) { finish({ ok: false, minus: F.minus, msg: 'stock' }); return; }   // stock.js stopped it: nothing was sent
           var calls = F.saveCalls.slice(n0), last = calls[calls.length - 1];
           if (last && last.done) {
             var a = last.ans, head = a.split('||')[0];
@@ -845,7 +856,8 @@ window.ZodForm = (function () {
           if (last && last.done && last.status !== 200 && Date.now() - t0 > 8000 && !busy()) { finish({ ok: false, unsure: true, msg: msgsSince(before) || ('SMACC error ' + last.status) }); return; }
           if (Date.now() - t0 > 180000) finish({ ok: false, unsure: calls.length > 0, msg: msgsSince(before) || 'no answer from SMACC' });
         }, 250);
-        setTimeout(function () { btn.click(); }, 0);   // SMACC's own button (its calls may hold the page while they run)
+        var g = w.__zodNoMinus, press = function () { if (!done) btn.click(); };   // SMACC's own button (its calls may hold the page while they run)
+        Promise.race([g && g.ahead ? g.ahead() : null, sleep(5000)]).then(press, press);   // the items' stock is read first, without holding the page
       });
     };
     return F;

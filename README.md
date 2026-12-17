@@ -45,10 +45,10 @@ minus the average cost (hidden with Settings → Show cost). An opened quotation
 fills a new invoice with the quotation's customer, branch, salesperson and items (not linked to the quotation in SMACC).
 
 **Stock count, adjustments, opening stock.** Stock count (جرد المخزون): pick the branch, scan or type
-codes; quick mode adds 1 per scan; blind count hides SMACC's quantity. "Differences" compares with
-SMACC's quantity and values surplus and shortage at average cost; export to Excel (CSV); send the
-differences to SMACC as a stock adjustment (تسوية مخزون), which shows SMACC's own figures before
-saving and finds the saved number afterwards. The adjustments list shows SMACC's adjustments. Opening
+codes; quick mode adds 1 per scan; SMACC's quantity is never shown. "Not counted yet" (لم يُعدّ بعد) lists the
+branch's items with stock that this phone has not counted, by section. A quantity of 200 or more is asked
+about: pieces or cartons. "Finish and send to the office" makes an Excel (CSV) file with each item's count and
+time; the phone saves nothing in SMACC. The adjustments list shows SMACC's adjustments. Opening
 stock (مخزون أول المدة) enters each item's quantity per unit and cost through SMACC's own page, and can
 take quantities from a count. Counts stay on the phone until deleted. Items with no barcode: find the item by
 name and scan its barcode in the item's window (or scan first, then pick the item by name). The app adds it to
