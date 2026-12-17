@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZOD SMACC
 // @namespace    https://github.com/Wllbr/smacc-app
-// @version      1.0.2
+// @version      1.0.3
 // @description  ZOD SMACC app for iPhone: open https://sa5.smacc.com/zod-app/
 // @match        https://*.smacc.com/*
 // @run-at       document-start
@@ -625,7 +625,7 @@ function zodShell(ZOD) {
 }
 
 zodShell({
-  version: "1.0.2",
+  version: "1.0.3",
   scan: ZodScan,
   head: "\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover\">\n<title>ZOD SMACC<\/title>\n<meta name=\"theme-color\" content=\"#1565c0\"><meta name=\"format-detection\" content=\"telephone=no\">",
   body: "\n<div id=\"app\">\n  <header id=\"bar\"><button id=\"back\" aria-label=\"back\"><\/button><h1 id=\"title\"><\/h1><button id=\"act\"><\/button><\/header>\n  <main id=\"view\"><\/main>\n  <nav id=\"tabs\"><\/nav>\n<\/div>\n<div id=\"sheet-bg\"><\/div>\n<section id=\"sheet\"><div id=\"sheet-grip\"><\/div><div id=\"sheet-body\"><\/div><\/section>\n<div id=\"toast\"><\/div>\n",
@@ -1052,8 +1052,10 @@ window.ZodForm = (function () {
       addEventListener: noop, document: doc, location: { href: '' } };
   }
 
-  function open(kind) {
-    var P = PAGES[kind];
+  /* o (item card only): o.idle() waits while a scan is being looked up, o.quiet(ms) waits for a pause in the touches,
+     at most ms: the steps that hold the screen for a moment are done then. */
+  function open(kind, o) {
+    var P = PAGES[kind], O = o || {};
     if (!P) throw new Error('unknown document kind ' + kind);
     var F = { kind: kind, msgs: [], saveCalls: [], custCalls: [], auth: false, closed: false, lost: false, onLost: null, fresh: false, minus: null };
     var fr = document.createElement('iframe'), w = null, d = null, $ = null, loads = 0, hold = 0;
@@ -1079,6 +1081,78 @@ window.ZodForm = (function () {
     function msgsSince(n) {
       return F.msgs.slice(n).filter(function (m) { return m.text; }).map(function (m) { return m.text; })
         .filter(function (t, i, a) { return a.indexOf(t) === i; }).join('\n');
+    }
+    /* ---------- item card: SMACC's questions answered ahead (build 20) ----------
+       For one item SMACC's page asks the server ten things one after another and holds the whole screen while it
+       waits for each (measured 18/12/2026: 1.6 of the 1.75 s the screen was held for one barcode; opening the page
+       1.4 of 2.1 s). The page runs in the app's own thread, so counting stood still meanwhile. The same questions
+       (same address, same text) are asked here first without holding anything, and when SMACC's page asks, it gets
+       that answer: each is used once and for at most 30 s. Anything not known here goes to the server as before.
+       Only questions, never a save: SaveRec always goes out from SMACC's page itself. */
+    var AH = {}, SAME = {}, CATS = {}, IC = '/Inventory/ItemCardMasterPage.aspx/', WS = '/WebServices/CommonWebService.asmx/';
+    function ahKey(u, b) {
+      var p = '';
+      try { p = new URL(String(u), location.href).pathname; } catch (e) { p = String(u).split('?')[0]; }
+      return p.toLowerCase().replace(/\/+/g, '/') + '|' + (b == null ? '' : b);
+    }
+    function ahAnswer(x, text, win) {   // the way the browser would have answered (the PC add-on does the same)
+      var props = { readyState: 4, status: 200, statusText: 'OK', responseText: text, response: text };
+      Object.keys(props).forEach(function (p) { Object.defineProperty(x, p, { configurable: true, get: function () { return props[p]; } }); });
+      x.getAllResponseHeaders = function () { return 'content-type: application/json; charset=utf-8\r\n'; };
+      x.getResponseHeader = function (n) { return /^content-type$/i.test(n) ? 'application/json; charset=utf-8' : null; };
+      ['readystatechange', 'load', 'loadend'].forEach(function (t) { try { x.dispatchEvent(new win.Event(t)); } catch (e) { /* ignore */ } });
+    }
+    function ahHook(win) {
+      var P = win && win.XMLHttpRequest && win.XMLHttpRequest.prototype;
+      if (!P || P.__zodAhead) return !!P;
+      P.__zodAhead = 1;
+      var o = P.open, s = P.send;
+      P.open = function (m, u, a) { this.__zodAh = String(m).toUpperCase() === 'POST' && arguments.length >= 3 && a === false ? String(u) : ''; return o.apply(this, arguments); };
+      P.send = function (b) {
+        if (this.__zodAh && (b == null || typeof b === 'string')) {
+          var k = ahKey(this.__zodAh, b), hit = AH[k], c = /\/searchitemcardmaster\|\{ 'searchKey' : '([^']+)'/.exec(k);
+          if (c) CATS[c[1]] = 1;   // a category SMACC's page has now
+          if (hit) {
+            delete AH[k];
+            if (Date.now() - hit.t < 30000) { F.ahead.hit++; ahAnswer(this, hit.r, win); return; }
+          }
+          F.ahead.miss++;
+        }
+        return s.apply(this, arguments);
+      };
+      return true;
+    }
+    F.ahead = { hit: 0, miss: 0 };
+    async function ahead(list, idle) {   // one after another, as SMACC asks them
+      AH = {};
+      for (var i = 0; i < list.length; i++) {
+        if (F.closed) return;
+        var k = ahKey(list[i][0], list[i][1]);
+        if (SAME[k]) { AH[k] = { r: SAME[k], t: Date.now() }; continue; }   // the price channel list: the same for every item
+        if (idle) await idle();
+        try {
+          var ctl = window.AbortController ? new AbortController() : null, to = ctl ? setTimeout(function (c) { c.abort(); }, 8000, ctl) : 0;
+          var r = await fetch(list[i][0], { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Requested-With': 'XMLHttpRequest' }, body: list[i][1] || undefined, signal: ctl ? ctl.signal : undefined });
+          var t = await r.text();
+          clearTimeout(to);
+          if (r.ok && /json/i.test(r.headers.get('content-type') || '') && /^\s*\{"d":/.test(t)) { AH[k] = { r: t, t: Date.now() }; if (/selectpricechannel/.test(k)) SAME[k] = t; }
+        } catch (e) { return; }   // no connection: SMACC's page asks by itself, as before
+      }
+    }
+    function icAsk(code) {   // what SMACC's page asks to show an item and to open it for changes
+      var q = String(code).replace(/\\/g, '\\\\').replace(/'/g, "\\'"), cat = q.slice(0, 2);
+      return [[IC + 'SearchItemCardMasterListByViewButton', "{ 'searchKey' : '" + q + "', 'searchByCode' : 'true'}"]]
+        .concat(CATS[cat] ? [] : [[IC + 'SearchItemCardMaster', "{ 'searchKey' : '" + cat + "','orderByItemCode' :'true','codeLevelEqualGreater' :0}"]], [
+          [IC + 'GetItemCardInfoByCode', "{ 'code' : '" + q + "'}"],
+          [IC + 'GetItemsByParentCode', "{ 'parentCode' : '" + q + "','pageType' : '1', 'warehouseCode' : ''}"],
+          [WS + 'LoadMasterNamesTable', "{ 'cultCodes' : 'en-US,', 'itemCode' : '" + q + "', 'codeCol' : 'ItemCode', 'tableName' : '[INV_ItemCardNames]'}"],
+          [IC + 'GetItemCardUnitInfoByCode', "{ 'ItemCode' : '" + q + "', 'ItemType' : '1'}"],
+          ['/Inventory/PriceChannelsPage.aspx/SelectPriceChannel', "{'priceChannelCode' : '0','isItemCardMasterCall' : 'true'}"],
+          [IC + 'GetPriceChannelsByItemCode', "{ 'itemCode' : '" + q + "'}"],
+          [IC + 'GetItemCardSpecialCommentsByCode', "{ 'ItemCode' : '" + q + "'}"],
+          [IC + 'GetItemCardCodesExtendedByItemCode', "{ 'itemCode' : '" + q + "'}"],
+          [WS + 'GetItemImageInfo', "{ 'itemCode' : '" + q + "'}"],
+          [IC + 'IsItemBatchSerialSetupUpdateable', "{ 'itemCode' : '" + q + "'}"]]);
     }
     function patch() {   // runs on every load of the frame, before anything is pressed
       w.alert = function (m) { F.msgs.push({ text: clean(m), color: 'Red', t: Date.now() }); };
@@ -1159,6 +1233,7 @@ window.ZodForm = (function () {
           return;
         }
         patch();
+        if (P.item) ahHook(w);
         if (loads > 1) { F.lost = true; if (F.onLost) F.onLost('reload'); return; }   // SMACC moved the page itself
         waitFor(function () {
           $ = w.jQuery;
@@ -1174,8 +1249,25 @@ window.ZodForm = (function () {
       });
     });
     F.ready.catch(noop);
-    fr.src = '/Inventory/' + P.page + '.aspx';
-    document.body.appendChild(fr);
+    var goPage = function () {
+      if (F.closed) return;
+      fr.src = '/Inventory/' + P.page + '.aspx';
+      document.body.appendChild(fr);
+    };
+    if (P.item) {   // what the page asks while it starts (its list of all items alone is 0.8 s), then the page
+      ahead([['/Default.aspx/CheckPendingDocument', ''], [WS + 'CheckNonCompatibleZATCACounters', ''], ['/Default.aspx/CheckZatcaWarning', ''],
+        ['/Inventory/PriceChannelsPage.aspx/SelectPriceChannel', "{'priceChannelCode' : '0','isItemCardMasterCall' : 'true'}"],
+        [IC + 'SearchItemCardMaster', "{ 'searchKey' : '','orderByItemCode' :'true','codeLevelEqualGreater' :0}"]], O.idle).then(function () {
+        return O.quiet ? O.quiet(6000) : null;
+      }).then(function () {
+        goPage();
+        var t0 = Date.now(), early = setInterval(function () {   // before the page's own code asks anything
+          var ok = false;
+          try { ok = fr.contentWindow.location.href !== 'about:blank' && ahHook(fr.contentWindow); } catch (e) { ok = false; }
+          if (ok || F.closed || Date.now() - t0 > 30000) clearInterval(early);
+        }, 8);
+      });
+    } else goPage();
 
     function need() {
       if (F.closed) throw new Error('closed');
@@ -1646,11 +1738,14 @@ window.ZodForm = (function () {
        Save was run on SMACC's page on 23/11/2026 (item 020004, then cancelled: nothing saved); Save itself has
        never been pressed from here. The barcode is then read back from SMACC to be sure it was kept. */
     F.icShown = function () { return d ? clean($('#cpBulk_cpForm_ItemCode').val()) : ''; };
-    F.icLoad = async function (code) {   // shows the item read-only in SMACC's page (as its own open search does)
+    F.icLoad = async function (code, more) {   // shows the item read-only in SMACC's page (as its own open search does)
       await F.ready; need();
       code = String(code);
       if (editing()) await F.cancel();
       if (F.icShown() === code) return true;
+      await ahead(icAsk(code).concat(more || []), O.idle);
+      need();
+      if (O.quiet) await O.quiet(5000);
       var ddl = $('#cpBulk_cpForm_ddlOpenSearch');
       if (!ddl.length) return false;
       if (!ddl.find('option').filter(function () { return this.value === code; }).length) ddl.append($('<option>').val(code).text(code));
@@ -1671,7 +1766,8 @@ window.ZodForm = (function () {
       await F.ready; need();
       code = String(code); bc = clean(bc);
       var before = F.msgs.length;
-      if (!await F.icLoad(code)) return { ok: false, msg: msgsSince(before) || 'SMACC did not open the item' };
+      if (!await F.icLoad(code, [[WS + 'IsFieldValueDuplicated', "{ 'table' : 'INV_ItemCardCodesExtended','column' : 'ItemCardCode','value' : '" + btoa(encodeURIComponent(bc)) + "','groupColumn' : '','groupValue' : ''}"],
+        [IC + 'IsNewRecordAllowed', '']])) return { ok: false, msg: msgsSince(before) || 'SMACC did not open the item' };
       if ($('#cpBulk_cpForm_SubItemSupport').is(':checked')) return { ok: false, msg: 'this is a category, not an item' };
       if (!icRow(1).length) return { ok: false, msg: 'the item has no unit' };
       if (F.icBarcodes().some(function (x) { return x.toLowerCase() === bc.toLowerCase(); })) return { ok: true, already: true };
@@ -1711,6 +1807,7 @@ window.ZodForm = (function () {
       await sleep(200);
       if (!F.icBarcodes().some(function (x) { return x === bc; })) return stop('SMACC did not accept the barcode');
       if (opt.dry) { var seen = F.icBarcodes(); await F.cancel(); return { ok: true, dry: true, held: seen, msg: msgsSince(before) }; }
+      if (O.quiet) await O.quiet(10000);   // SMACC's save is the one step that still holds the screen (one call)
       var r = await F.save(opt.onAsk, { loose: true });
       await sleep(300); await settle();
       if (editing()) await F.cancel();   // SMACC refused: leave its page clean for the next one
@@ -1784,6 +1881,7 @@ window.ZodForm = (function () {
       // its progress bar holds every button for about 2 s
       if (!await waitFor(function () { var b = firstVisible('.btnSaveAddUpdate'); return b && !b.disabled; }, 8000)) return stop('SMACC did not finish taking the picture');
       if (opt.dry) { await F.cancel(); return { ok: true, dry: true, msg: msgsSince(before) }; }
+      if (O.quiet) await O.quiet(10000);
       var r = await F.save(opt.onAsk, { loose: true });
       await sleep(300); await settle();
       if (editing()) await F.cancel();   // SMACC refused: leave its page clean for the next one
@@ -2775,7 +2873,7 @@ window.ZodForm = (function () {
   var CUST = '/Inventory/CustomersPage.aspx', CIDX_KEY = 'zodapp|cidx', CBM_KEY = 'zodapp|cbm';
   var CX = null, CBM = null, cxBusy = false, tailAt = 0;
   var userAt = Date.now();
-  ['touchstart', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { userAt = Date.now(); }, { capture: true, passive: true }); });
+  ['touchstart', 'touchmove', 'touchend', 'scroll', 'input', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { userAt = Date.now(); }, { capture: true, passive: true }); });
   // background work only after 6 s without a touch (2.5 s before build 12: it started while people were still reading and tapping)
   // and none at all on the stock count screens (build 16, owner: "it lags sometimes make sure its smooth when
   // counting"): the customer copy, CR cards and the invoice page warm-up made the next scan wait for SMACC
@@ -4694,7 +4792,7 @@ window.ZodForm = (function () {
      that is on another item already is kept here as 'dup' with both items, for the office's file. A login that may
      not change items: 'office', only in the file.
      st: wait, busy, ok (had: it was there already), dup (oc, on: the other item), office, err. */
-  var BCQ_KEY = 'zodapp|bcq', NOED_KEY = 'zodapp|noedit', BCQ = [], bcF = null, bcBusy = false, bcIdleT = 0, bcQuietT = 0, bcEnd = 0, scanBusy = false, bcWatchers = [];
+  var BCQ_KEY = 'zodapp|bcq', NOED_KEY = 'zodapp|noedit', BCQ = [], bcF = null, bcBusy = false, bcIdleT = 0, bcQuietT = 0, scanBusy = false, bcWatchers = [];
   try { BCQ = JSON.parse(localStorage.getItem(BCQ_KEY) || '[]') || []; } catch (e) { BCQ = []; }
   BCQ = BCQ.filter(function (x) { return x.st !== 'ok' || x.t > Date.now() - 10 * 864e5; });   // a whole branch's count stays, old ones go
   // the app stopped while it was being saved, or no clear answer: tried again (SMACC is read first)
@@ -4765,10 +4863,23 @@ window.ZodForm = (function () {
     return true;
   }
   function bcDrop() { if (bcF && !bcBusy) { try { bcF.close(); } catch (e) { /* ignore */ } bcF = null; } }
+  function scanFirst() {   // a scan being looked up goes before the background's questions (3 s at most)
+    var t0 = Date.now();
+    return new Promise(function (res) { (function look() { if (!scanBusy || Date.now() - t0 > 3000) res(); else setTimeout(look, 60); })(); });
+  }
+  function calm(ms) {   // a pause in the touches (0.9 s, no scan being looked up), at the latest after ms
+    var t0 = Date.now();
+    return new Promise(function (res) {
+      (function look() {
+        var now = Date.now();
+        if (now - t0 >= ms || (!scanBusy && now - userAt >= 900)) res(); else setTimeout(look, 100);
+      })();
+    });
+  }
   function bcOpen() {
     if (bcF && !(bcF.closed || bcF.lost || bcF.auth || bcF.broken)) return bcF;
     bcDrop();
-    try { bcF = window.ZodForm.open('ic'); var F = bcF; F.ready.catch(function () { F.broken = true; }); } catch (e) { bcF = null; }
+    try { bcF = window.ZodForm.open('ic', { idle: scanFirst, quiet: calm }); var F = bcF; F.ready.catch(function () { F.broken = true; }); } catch (e) { bcF = null; }
     return bcF;
   }
   function bcLeave() { clearTimeout(bcIdleT); bcIdleT = setTimeout(bcDrop, counting() ? 900000 : 120000); }   // closed when not used (a count keeps it longer)
@@ -4787,10 +4898,11 @@ window.ZodForm = (function () {
       return;
     }
     if (mk && mk.F && mk.F.saving) { bcQuietT = setTimeout(bcRun, 1000); return; }   // a document is being saved: after it
-    // while counting: SMACC's item card page out of sight holds the screen for about a second, so it waits for a
-    // pause in the touches (1 s) and for the scan being looked up, but never longer than 5 s. (Build 16 waited for
-    // 4 quiet seconds with no limit: somebody counting without a pause never got a barcode saved.) Pictures can wait.
-    if (counting() && (im ? now - userAt < 4000 : now - Math.max(job.t || 0, job.nt || 0, bcEnd) < 5000 && (scanBusy || now - userAt < 1000))) { bcQuietT = setTimeout(bcRun, im ? 1500 : 250); return; }
+    // while counting: what SMACC's item card page needs is asked in the background without holding the screen (form.js
+    // `ahead`); only its own steps hold it for a moment, and each of those waits for a pause in the touches (`calm`),
+    // never longer than 5-10 s. (Build 16 waited for 4 quiet seconds with no limit: somebody counting without a
+    // pause never got a barcode saved.) Pictures can wait.
+    if (counting() && im && now - userAt < 4000) { bcQuietT = setTimeout(bcRun, 1500); return; }
     clearTimeout(bcIdleT);
     var kept = im ? imqChanged : bcqChanged, F = null;
     bcBusy = true; job.st = 'busy'; job.msg = ''; delete job.undo; kept();
@@ -4806,7 +4918,7 @@ window.ZodForm = (function () {
       return { ok: false, auth: !!(e && e.auth), msg: (e && e.message) || '' };
     }).then(function (r) {
       var m = r.msg || '';
-      bcBusy = false; bcEnd = Date.now();
+      bcBusy = false;
       if (r.auth) { job.st = 'wait'; kept(); bcDrop(); showLogin(); return; }   // goes on after signing in again
       if (r.ok) {
         job.st = 'ok'; job.at = Date.now();
@@ -5142,7 +5254,55 @@ window.ZodForm = (function () {
       return true;
     } catch (e) { toast(L('ذاكرة الجوال ممتلئة: صدّر الجرد إلى ملف', 'Phone storage is full: export the count to a file'), 5000); return false; }
   }
+  /* Photos of the items not in SMACC are kept apart from the count (build 20, owner 18/12/2026: "the app been
+     struggling a little when i put 100 items … i dont want the app to lag while counting"). They were inside the
+     count's own record, so every saved quantity wrote all of them again: with 50 photos a slow phone stood still
+     0.4-1.7 s each time, and about 200 filled the phone's storage for the app. Now in the phone's database
+     (IndexedDB, key "count|item"): n.ph = 1. A photo stays in the record (n.pic) until the database has it. */
+  var NP = {}, npDb = null;
+  function npOpen() {
+    if (npDb) return npDb;
+    npDb = new Promise(function (res, rej) {
+      if (!window.indexedDB) { rej(new Error('no database')); return; }
+      var r = indexedDB.open('zodapp', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('pics'); };
+      r.onsuccess = function () { var d = r.result; d.onversionchange = d.onclose = function () { npDb = null; }; res(d); };
+      r.onerror = r.onblocked = function () { rej(r.error || new Error('database')); };
+    });
+    npDb.catch(function () { npDb = null; });
+    return npDb;
+  }
+  function npDo(write, fn) {   // fn(store) → a request or nothing; resolves when it is really written / read
+    return npOpen().then(function (d) {
+      return new Promise(function (res, rej) {
+        var tx = d.transaction('pics', write ? 'readwrite' : 'readonly'), rq = fn(tx.objectStore('pics'));
+        tx.oncomplete = function () { res(rq ? rq.result : null); };
+        tx.onerror = tx.onabort = function () { rej(tx.error || new Error('database')); };
+      });
+    });
+  }
+  function npMove(c) {   // photos still in the count's record go to the database, then leave the record
+    var a = cntNews(c).filter(function (n) { return n.pic; }).map(function (n) { return { n: n, src: n.pic }; });
+    if (!a.length) return Promise.resolve();
+    return npDo(true, function (st) { a.forEach(function (x) { st.put(x.src, c.id + '|' + x.n.id); }); }).then(function () {
+      a.forEach(function (x) { NP[c.id + '|' + x.n.id] = x.src; if (x.n.pic === x.src) { x.n.pic = ''; x.n.ph = 1; } });
+      cntSave(c);
+    }).catch(noop);   // no database on this phone: they stay in the record, as before
+  }
+  function npGet(c, n) {   // → the photo, '' = none or lost
+    var k = c.id + '|' + n.id;
+    if (n.pic || NP[k] || !n.ph) return Promise.resolve(n.pic || NP[k] || '');
+    return npDo(false, function (st) { return st.get(k); }).then(function (v) { if (v) NP[k] = v; return v || ''; }, function () { return ''; });
+  }
+  function npImg(c, n, cls) {
+    var i = el('img', cls), now = n.pic || NP[c.id + '|' + n.id];
+    i.alt = ''; i.decoding = 'async'; i.loading = 'lazy';
+    if (now) i.src = now; else npGet(c, n).then(function (v) { if (v) i.src = v; });
+    return i;
+  }
   function cntDrop(id) {
+    var old = cntLoad(id);
+    if (old) cntNews(old).forEach(function (n) { delete NP[id + '|' + n.id]; if (n.ph) npDo(true, function (st) { st.delete(id + '|' + n.id); }).catch(noop); });
     delete CNT[id];
     OPEN.t = 0;
     delete EXP[id];
@@ -5433,9 +5593,8 @@ window.ZodForm = (function () {
     });
   }
   function newsPill(n) { return n.code ? add(el('span', 'pill ok'), document.createTextNode(L('صار في SMACC: ', 'In SMACC now: ')), ltr(n.code)) : el('span', 'pill bad', L('غير موجود في SMACC', 'Not in SMACC')); }
-  function newsLine(n, onTap) {
-    var ln = el('div', 'line' + (onTap ? ' tap' : '')), th = null;
-    if (n.pic) { th = el('img', 'nthumb'); th.src = n.pic; th.alt = ''; }
+  function newsLine(c, n, onTap) {
+    var ln = el('div', 'line' + (onTap ? ' tap' : '')), th = n.pic || n.ph ? npImg(c, n, 'nthumb') : null;
     add(ln, add(el('div', 'row'), th, el('div', 'grow', n.name), add(el('b', 'amt'), ltr(qty(n.counted)))),
       add(el('div', 'row muted small wrap'), n.bc ? ltr(n.bc) : el('span', null, L('بلا باركود', 'No barcode')), el('span', 'grow'), newsPill(n)));
     if (onTap) ln.addEventListener('click', onTap);
@@ -5445,12 +5604,12 @@ window.ZodForm = (function () {
   function newItemSheet(c, n, pre, after, openItem) {
     openSheet(function (p) {
       if (n && n.code) {   // already an item in SMACC: its quantity is in the count's list
-        add(p, el('h3', null, n.name), n.pic ? (function () { var i = el('img', 'itempic'); i.src = n.pic; i.alt = ''; return add(el('div', 'picbox'), i); })() : null,
+        add(p, el('h3', null, n.name), n.pic || n.ph ? add(el('div', 'picbox'), npImg(c, n, 'itempic')) : null,
           note('ok', L('أُنشئ في SMACC وكميته في قائمة المعدود: ', 'Created in SMACC; its quantity is in the counted list: ') + (n.codeName || '') + ' (' + n.code + ')'),
           btnOf('ghost', L('إغلاق', 'Close'), closeSheet));
         return;
       }
-      var isNew = !n, pic = n ? n.pic || '' : '', picJob = null, picWait = el('div', 'muted small', pre || !n ? L('صوّر العلبة: تظهر الصورة في ملف Excel للمكتب.', 'Take a photo of the box: it shows in the Excel file for the office.') : ''), name = el('input'), bc = el('input'), q = numIn('', n ? '+ 0' : '0'), msg = el('div');
+      var isNew = !n, pic = n ? n.pic || NP[c.id + '|' + n.id] || '' : '', newPic = false, picJob = null, picWait = el('div', 'muted small', pre || !n ? L('صوّر العلبة: تظهر الصورة في ملف Excel للمكتب.', 'Take a photo of the box: it shows in the Excel file for the office.') : ''), name = el('input'), bc = el('input'), q = numIn('', n ? '+ 0' : '0'), msg = el('div');
       name.value = n ? n.name : (pre && pre.name) || ''; name.placeholder = L('اسم الصنف كما على العلبة', 'The item\'s name as on the box');
       bc.type = 'text'; bc.dir = 'ltr'; bc.autocomplete = 'off'; bc.setAttribute('enterkeyhint', 'next');
       bc.value = n ? n.bc || '' : (pre && pre.bc) || ''; bc.placeholder = L('امسح أو اكتب الباركود', 'Scan or type the barcode');
@@ -5472,7 +5631,7 @@ window.ZodForm = (function () {
             var f = i.files && i.files[0];
             if (!f) return;
             picWait.textContent = L('تُجهَّز الصورة…', 'Preparing the picture…');
-            var my = picJob = window.ZodForm.shrinkImage(f, 15000).then(dataUrlOf).then(function (src) { pic = src; showPic(); i.value = ''; return true; },
+            var my = picJob = window.ZodForm.shrinkImage(f, 15000).then(dataUrlOf).then(function (src) { pic = src; newPic = true; showPic(); i.value = ''; return true; },
               function () { i.value = ''; toast(L('تعذر قراءة الصورة، صوّرها مرة أخرى', 'Could not read the picture, take it again'), 4000); return false; })
               .then(function (ok) { if (picJob === my) { picJob = null; picWait.textContent = ''; } return ok; });
           });
@@ -5484,6 +5643,7 @@ window.ZodForm = (function () {
           btnOf('ghost', '🖼 ' + L('من المعرض', 'From the gallery'), function () { gal.click(); })), cam, gal));
       }
       showPic();
+      if (n && n.ph && !pic) npGet(c, n).then(function (v) { if (v && !newPic) { pic = v; showPic(); } });
       if (n) { var inf = el('div', 'card'); kv(inf, L('المعدود حتى الآن', 'Counted so far'), add(el('b'), ltr(qty(n.counted)))); p.appendChild(inf); }
       add(p, field(n ? L('أضف كمية، أو اكتب العدد كاملاً واضغط «تعيين»', 'Add a quantity, or type the full count and tap "Set"') : L('الكمية المعدودة', 'Counted quantity'), q), msg);
       var busy = false;
@@ -5515,8 +5675,9 @@ window.ZodForm = (function () {
             return;
           }
           if (isNew) { n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: nm, bc: b, counted: v, pic: pic, t: Date.now(), by: c.by || '' }; cntNews(c).push(n); }
-          else { n.name = nm; n.bc = b; n.pic = pic; n.counted = Math.max(0, Math.round((set ? v : n.counted + v) * 1000) / 1000); n.t = Date.now(); }
+          else { n.name = nm; n.bc = b; if (newPic) { n.pic = pic; delete NP[c.id + '|' + n.id]; } n.counted = Math.max(0, Math.round((set ? v : n.counted + v) * 1000) / 1000); n.t = Date.now(); }
           if (!cntSave(c)) return;
+          if (n.pic) npMove(c);
           buzz(25);
           toast(nm + ': ' + qty(n.counted), 1600);
           closeSheet();
@@ -5682,18 +5843,28 @@ window.ZodForm = (function () {
     }
     expWatch(drawLeft, alive);
     expAuto(c);
+    npMove(c);   // photos of a count started before build 20
     add(view, add(el('div', 'search row'), inp, canScan() ? scanBtn(function (code) { if (code && alive()) scanIn(latin(code).trim(), true); }) : null),
       add(el('div', 'card'), add(el('div', 'row'), el('div', 'grow', c.whName || c.wh), c.blind ? el('span', 'pill zero', L('جرد أعمى', 'Blind')) : null),
         cntWho(c) ? el('div', 'muted small', L('العادّ: ', 'Counted by: ') + cntWho(c)) : null, sum, bcLine),
       add(el('div', 'chips'), quick, newChip), leftBtn, pendBox, res, listH, list, more, newsH, newsList,
       add(el('div', 'row2'), btnOf('ghost', c.blind ? L('إنهاء الجرد', 'Finish the count') : L('الفروقات', 'Differences'), function () { go('inv/d/' + id); }), btnOf('ghost', L('تصدير Excel', 'Export (Excel)'), function () { cntFile(c); })));
+    /* a line already on the screen is used again when nothing in it changed, and at most 40 items and 12 items not
+       in SMACC are shown until asked for: a save costs the same at 20 items and at 1,100 */
+    var keep = {}, allNews = false, moreNews = btnOf('ghost', L('عرض الكل', 'Show all'), function () { allNews = true; drawList(); });
+    newsList.insertAdjacentElement('afterend', moreNews);
+    function lineOf(k, sig, make) { var o = keep[k]; if (!o || o.sig !== sig) o = keep[k] = { sig: sig, el: make() }; return o.el; }
+    function lay(box, els) {   // put these lines in the box, touching only what differs
+      var i = 0, at = box.firstChild;
+      for (; i < els.length; i++) { if (at === els[i]) at = at.nextSibling; else box.insertBefore(els[i], at); }
+      while (at) { var nx = at.nextSibling; box.removeChild(at); at = nx; }
+    }
     function drawList() {
       if (!alive()) return;
-      list.textContent = '';
       var rows = c.items.slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
       listH.textContent = L('المعدود', 'Counted') + ' (' + rows.length + ')';
       list.style.display = rows.length ? '' : 'none';
-      (all ? rows : rows.slice(0, 50)).forEach(function (it) {
+      lay(list, (all ? rows : rows.slice(0, 40)).map(function (it) { return lineOf('i' + it.code, [it.name, it.counted, it.sys, it.sentNo, it.nw, it.box, it.bc].join('|'), function () {
         var d = diffOf(it), ln = el('div', 'line tap');
         add(ln, add(el('div', 'row'), el('div', 'grow', it.name), add(el('b', 'amt'), ltr(qty(it.counted)))),
           add(el('div', 'row muted small'), ltr(it.code), el('span', 'grow'),
@@ -5703,14 +5874,16 @@ window.ZodForm = (function () {
             it.box ? el('span', 'pill', L('كراتين', 'Cartons')) : null,
             it.bc === 0 ? el('span', 'pill bad', L('بلا باركود', 'No barcode')) : null));
         ln.addEventListener('click', function () { countSheet(c, it, function () { drawList(); focusBack(c.cam); }); });
-        list.appendChild(ln);
-      });
-      more.style.display = !all && rows.length > 50 ? '' : 'none';
+        return ln;
+      }); }));
+      more.style.display = !all && rows.length > 40 ? '' : 'none';
       var nws = cntNews(c).slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
       newsH.textContent = L('غير موجود في SMACC', 'Not in SMACC') + ' (' + nws.length + ')';
       newsH.style.display = newsList.style.display = nws.length ? '' : 'none';
-      newsList.textContent = '';
-      nws.forEach(function (n) { newsList.appendChild(newsLine(n, function () { newItem(null, n); })); });
+      lay(newsList, (allNews ? nws : nws.slice(0, 12)).map(function (n) {
+        return lineOf('n' + n.id, [n.name, n.bc, n.counted, n.code, n.ph, (n.pic || '').length].join('|'), function () { return newsLine(c, n, function () { newItem(null, n); }); });
+      }));
+      moreNews.style.display = !allNews && nws.length > 12 ? '' : 'none';
       sum.textContent = qty(c.items.length) + L(' صنف معدود', ' items counted') + ' · ' + L('مجموع الكميات ', 'total quantity ') + qty(c.items.reduce(function (s, it) { return s + it.counted; }, 0)) +
         (nws.length ? ' · ' + nws.length + L(' غير موجود في SMACC', ' not in SMACC') : '');
       drawLeft();
@@ -5969,7 +6142,7 @@ window.ZodForm = (function () {
     if (nws.length) {
       var nl = el('div', 'card lines');
       nws.slice().sort(function (a, b) { return (a.t || 0) - (b.t || 0); }).forEach(function (n) {
-        nl.appendChild(newsLine(n, function () { newItemSheet(c, n, {}, render, null); }));
+        nl.appendChild(newsLine(c, n, function () { newItemSheet(c, n, {}, render, null); }));
       });
       add(newsBox, el('h2', null, L('غير موجود في SMACC', 'Not in SMACC') + ' (' + nws.length + ')'),
         el('div', 'muted small', L('تُرسل في الملف ليُنشئها المكتب. إذا أنشأها المكتب الآن بنفس الباركود، اضغط «ابحث عنها في SMACC» لتدخل في المعدود.',
@@ -5993,11 +6166,16 @@ window.ZodForm = (function () {
           send.textContent = lf ? L('باقي ', 'Left: ') + qty(lf.length) + L(' صنف لم يُعدّ. اضغط مرة أخرى للإرسال', ' items not counted. Tap again to send') : L('اضغط مرة أخرى للإرسال', 'Tap again to send');
           return;
         }
-        if (!cntFile(c, true)) return;
-        c.items.forEach(function (it) { if (it.sq == null) it.sq = it.counted; });   // what the first file said
-        c.done = Date.now(); c.outs = (c.outs || 0) + 1;
-        cntSave(c);
-        render();
+        if (send.disabled) return;
+        send.disabled = true;
+        cntFile(c, true).then(function (ok) {
+          send.disabled = false;
+          if (!ok) return;
+          c.items.forEach(function (it) { if (it.sq == null) it.sq = it.counted; });   // what the first file said
+          c.done = Date.now(); c.outs = (c.outs || 0) + 1;
+          cntSave(c);
+          if (send.isConnected) render();
+        });
       });
       acts.appendChild(send);
     }
@@ -6191,7 +6369,12 @@ window.ZodForm = (function () {
     ].concat(files));
   }
   function b64Of(u) { var t = ''; for (var i = 0; i < u.length; i += 24576) t += btoa(String.fromCharCode.apply(null, u.subarray(i, i + 24576))); return t; }   // (24576 divides by 3: the pieces join)
-  function cntFile(c, fin) {   // the count as an Excel file in Downloads, then Android's share → saved? fin: the file for the office
+  function cntFile(c, fin) {   // the count as an Excel file in Downloads, then Android's share → Promise: saved? fin: the file for the office
+    var a = cntNews(c), px = {};
+    if (a.length > 20) toast(L('يُجهَّز ملف Excel…', 'Preparing the Excel file…'), 2500);
+    return Promise.all(a.map(function (n) { return npGet(c, n).then(function (v) { px[n.id] = v; }); })).then(function () { return cntFile2(c, fin, px); });
+  }
+  function cntFile2(c, fin, px) {
     if (!APP || typeof APP.saveFile64 !== 'function') { toast(L('حدّث التطبيق لحفظ الملفات', 'Update the app to save files'), 4000); return false; }
     var when = function (t) { return t ? { v: xWhen(t), s: XS.when } : { v: '' }; }, ex = expOf(c.id), lf = leftOf(c), H1 = function (a) { return a.map(function (t) { return { v: t, s: XS.head }; }); };
     var codeOf = function (k) { return (ex && ex.al && ex.al[k]) || k; };   // the item's code, not the barcode SMACC's search gave
@@ -6238,8 +6421,9 @@ window.ZodForm = (function () {
     if (nws.length) {   // the items recorded as not in SMACC, with their photos, for the office to create
       var pics = [];
       sheets.push({ name: S1.nws, head: 1, cols: [6, 28, 20, 44, 11, 18, 36], pics: pics, rows: [H1([L('م', 'No'), L('الصورة', 'Photo'), L('الباركود', 'Barcode'), L('الاسم', 'Name'), L('المعدود', 'Counted'), L('سُجّل في', 'Recorded at'), L('الحالة', 'Status')])].concat(nws.map(function (n, i) {
-        if (n.pic) pics.push({ r: i + 1, c: 1, src: n.pic, w: 190, h: 150, alt: n.name });
-        return { h: n.pic ? 119 : 30, c: [i + 1, n.pic ? '' : { v: L('بلا صورة', 'No photo'), s: XS.num }, code(n.bc), n.name, n.counted, when(n.t), n.code ? { v: L('أُنشئ في SMACC: ', 'Created in SMACC: ') + n.code, s: XS.ok } : { v: L('يُنشئه المكتب في SMACC', 'For the office to create in SMACC'), s: XS.warn }] };
+        var pc = px[n.id];
+        if (pc) pics.push({ r: i + 1, c: 1, src: pc, w: 190, h: 150, alt: n.name });
+        return { h: pc ? 119 : 30, c: [i + 1, pc ? '' : { v: n.ph || n.pic ? L('تعذرت قراءة الصورة من الجوال', 'The photo could not be read from the phone') : L('بلا صورة', 'No photo'), s: XS.num }, code(n.bc), n.name, n.counted, when(n.t), n.code ? { v: L('أُنشئ في SMACC: ', 'Created in SMACC: ') + n.code, s: XS.ok } : { v: L('يُنشئه المكتب في SMACC', 'For the office to create in SMACC'), s: XS.warn }] };
       })) });
     }
     if (bcs.length) {   // every barcode scanned for an item: the ones on two items first (owner: "we will find out later which is correct")

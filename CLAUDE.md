@@ -335,6 +335,17 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
   - A photo still being made small when "save" is tapped is waited for (it was lost before).
   - Tested on the stand-in (non-stop touching, undo, on another item, refused edit, failing calls, restart while saving) and the file in
     real Excel; SMACC's search answers for a free / taken / unit-code barcode read live. Not run on a phone; SMACC's Save not pressed by us.
+- Build 20 / iPhone 1.0.3 (2026-12-18, owner: "the app been struggling a little when i put 100 items or something … i dont want the app
+  to lag while counting"). Measured with headless Chrome at 6x slower CPU on the stand-in, and read-only / dry on live SMACC:
+  - **Photos of items not in SMACC are kept apart** (IndexedDB `zodapp`/`pics`, key "count|item", `n.ph`): inside the count's record every
+    save wrote them all again (50-100 photos: 0.4-1.7 s standstill per save; about 200 filled localStorage). `npMove` takes them out
+    once the database has them (also for older counts); no database = they stay in the record. `cntFile` is a Promise now.
+  - `drawList` uses lines again (`lineOf`, `lay`), shows 40 items and 12 not-in-SMACC items until asked: 1,100 items + 100 photos = 0.06 s.
+  - **SMACC's questions answered ahead** (form.js `ahead`, `ahHook`, `icAsk`): SMACC's item card page runs in the app's thread and held it for
+    ~11 waiting calls per barcode. The same calls (same address and body) are asked first without holding, each answer used once
+    within 30 s; unknown calls go to the server as before; SaveRec is never touched. Live: 1.75 s -> 0.17 s per barcode, page
+    opening 2.1 s -> 0.6 s. SMACC's Save itself (one waiting call) still holds; it waits for a pause in the touches (`calm`, at most 10 s).
+  - Live dry run with a touch every 0.4 s: three barcodes went through, worst hold 0.2 s. Not measured: a real phone, the real save.
 
 ## iPhone version (free, in Safari; first built 2026-12-10, version 1.0.0)
 The owner asked for iPhones without Apple's $99 a year. `iphone/` holds the same screens as one user script for

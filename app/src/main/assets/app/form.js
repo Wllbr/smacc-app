@@ -45,8 +45,10 @@ window.ZodForm = (function () {
       addEventListener: noop, document: doc, location: { href: '' } };
   }
 
-  function open(kind) {
-    var P = PAGES[kind];
+  /* o (item card only): o.idle() waits while a scan is being looked up, o.quiet(ms) waits for a pause in the touches,
+     at most ms: the steps that hold the screen for a moment are done then. */
+  function open(kind, o) {
+    var P = PAGES[kind], O = o || {};
     if (!P) throw new Error('unknown document kind ' + kind);
     var F = { kind: kind, msgs: [], saveCalls: [], custCalls: [], auth: false, closed: false, lost: false, onLost: null, fresh: false, minus: null };
     var fr = document.createElement('iframe'), w = null, d = null, $ = null, loads = 0, hold = 0;
@@ -72,6 +74,78 @@ window.ZodForm = (function () {
     function msgsSince(n) {
       return F.msgs.slice(n).filter(function (m) { return m.text; }).map(function (m) { return m.text; })
         .filter(function (t, i, a) { return a.indexOf(t) === i; }).join('\n');
+    }
+    /* ---------- item card: SMACC's questions answered ahead (build 20) ----------
+       For one item SMACC's page asks the server ten things one after another and holds the whole screen while it
+       waits for each (measured 18/12/2026: 1.6 of the 1.75 s the screen was held for one barcode; opening the page
+       1.4 of 2.1 s). The page runs in the app's own thread, so counting stood still meanwhile. The same questions
+       (same address, same text) are asked here first without holding anything, and when SMACC's page asks, it gets
+       that answer: each is used once and for at most 30 s. Anything not known here goes to the server as before.
+       Only questions, never a save: SaveRec always goes out from SMACC's page itself. */
+    var AH = {}, SAME = {}, CATS = {}, IC = '/Inventory/ItemCardMasterPage.aspx/', WS = '/WebServices/CommonWebService.asmx/';
+    function ahKey(u, b) {
+      var p = '';
+      try { p = new URL(String(u), location.href).pathname; } catch (e) { p = String(u).split('?')[0]; }
+      return p.toLowerCase().replace(/\/+/g, '/') + '|' + (b == null ? '' : b);
+    }
+    function ahAnswer(x, text, win) {   // the way the browser would have answered (the PC add-on does the same)
+      var props = { readyState: 4, status: 200, statusText: 'OK', responseText: text, response: text };
+      Object.keys(props).forEach(function (p) { Object.defineProperty(x, p, { configurable: true, get: function () { return props[p]; } }); });
+      x.getAllResponseHeaders = function () { return 'content-type: application/json; charset=utf-8\r\n'; };
+      x.getResponseHeader = function (n) { return /^content-type$/i.test(n) ? 'application/json; charset=utf-8' : null; };
+      ['readystatechange', 'load', 'loadend'].forEach(function (t) { try { x.dispatchEvent(new win.Event(t)); } catch (e) { /* ignore */ } });
+    }
+    function ahHook(win) {
+      var P = win && win.XMLHttpRequest && win.XMLHttpRequest.prototype;
+      if (!P || P.__zodAhead) return !!P;
+      P.__zodAhead = 1;
+      var o = P.open, s = P.send;
+      P.open = function (m, u, a) { this.__zodAh = String(m).toUpperCase() === 'POST' && arguments.length >= 3 && a === false ? String(u) : ''; return o.apply(this, arguments); };
+      P.send = function (b) {
+        if (this.__zodAh && (b == null || typeof b === 'string')) {
+          var k = ahKey(this.__zodAh, b), hit = AH[k], c = /\/searchitemcardmaster\|\{ 'searchKey' : '([^']+)'/.exec(k);
+          if (c) CATS[c[1]] = 1;   // a category SMACC's page has now
+          if (hit) {
+            delete AH[k];
+            if (Date.now() - hit.t < 30000) { F.ahead.hit++; ahAnswer(this, hit.r, win); return; }
+          }
+          F.ahead.miss++;
+        }
+        return s.apply(this, arguments);
+      };
+      return true;
+    }
+    F.ahead = { hit: 0, miss: 0 };
+    async function ahead(list, idle) {   // one after another, as SMACC asks them
+      AH = {};
+      for (var i = 0; i < list.length; i++) {
+        if (F.closed) return;
+        var k = ahKey(list[i][0], list[i][1]);
+        if (SAME[k]) { AH[k] = { r: SAME[k], t: Date.now() }; continue; }   // the price channel list: the same for every item
+        if (idle) await idle();
+        try {
+          var ctl = window.AbortController ? new AbortController() : null, to = ctl ? setTimeout(function (c) { c.abort(); }, 8000, ctl) : 0;
+          var r = await fetch(list[i][0], { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Requested-With': 'XMLHttpRequest' }, body: list[i][1] || undefined, signal: ctl ? ctl.signal : undefined });
+          var t = await r.text();
+          clearTimeout(to);
+          if (r.ok && /json/i.test(r.headers.get('content-type') || '') && /^\s*\{"d":/.test(t)) { AH[k] = { r: t, t: Date.now() }; if (/selectpricechannel/.test(k)) SAME[k] = t; }
+        } catch (e) { return; }   // no connection: SMACC's page asks by itself, as before
+      }
+    }
+    function icAsk(code) {   // what SMACC's page asks to show an item and to open it for changes
+      var q = String(code).replace(/\\/g, '\\\\').replace(/'/g, "\\'"), cat = q.slice(0, 2);
+      return [[IC + 'SearchItemCardMasterListByViewButton', "{ 'searchKey' : '" + q + "', 'searchByCode' : 'true'}"]]
+        .concat(CATS[cat] ? [] : [[IC + 'SearchItemCardMaster', "{ 'searchKey' : '" + cat + "','orderByItemCode' :'true','codeLevelEqualGreater' :0}"]], [
+          [IC + 'GetItemCardInfoByCode', "{ 'code' : '" + q + "'}"],
+          [IC + 'GetItemsByParentCode', "{ 'parentCode' : '" + q + "','pageType' : '1', 'warehouseCode' : ''}"],
+          [WS + 'LoadMasterNamesTable', "{ 'cultCodes' : 'en-US,', 'itemCode' : '" + q + "', 'codeCol' : 'ItemCode', 'tableName' : '[INV_ItemCardNames]'}"],
+          [IC + 'GetItemCardUnitInfoByCode', "{ 'ItemCode' : '" + q + "', 'ItemType' : '1'}"],
+          ['/Inventory/PriceChannelsPage.aspx/SelectPriceChannel', "{'priceChannelCode' : '0','isItemCardMasterCall' : 'true'}"],
+          [IC + 'GetPriceChannelsByItemCode', "{ 'itemCode' : '" + q + "'}"],
+          [IC + 'GetItemCardSpecialCommentsByCode', "{ 'ItemCode' : '" + q + "'}"],
+          [IC + 'GetItemCardCodesExtendedByItemCode', "{ 'itemCode' : '" + q + "'}"],
+          [WS + 'GetItemImageInfo', "{ 'itemCode' : '" + q + "'}"],
+          [IC + 'IsItemBatchSerialSetupUpdateable', "{ 'itemCode' : '" + q + "'}"]]);
     }
     function patch() {   // runs on every load of the frame, before anything is pressed
       w.alert = function (m) { F.msgs.push({ text: clean(m), color: 'Red', t: Date.now() }); };
@@ -152,6 +226,7 @@ window.ZodForm = (function () {
           return;
         }
         patch();
+        if (P.item) ahHook(w);
         if (loads > 1) { F.lost = true; if (F.onLost) F.onLost('reload'); return; }   // SMACC moved the page itself
         waitFor(function () {
           $ = w.jQuery;
@@ -167,8 +242,25 @@ window.ZodForm = (function () {
       });
     });
     F.ready.catch(noop);
-    fr.src = '/Inventory/' + P.page + '.aspx';
-    document.body.appendChild(fr);
+    var goPage = function () {
+      if (F.closed) return;
+      fr.src = '/Inventory/' + P.page + '.aspx';
+      document.body.appendChild(fr);
+    };
+    if (P.item) {   // what the page asks while it starts (its list of all items alone is 0.8 s), then the page
+      ahead([['/Default.aspx/CheckPendingDocument', ''], [WS + 'CheckNonCompatibleZATCACounters', ''], ['/Default.aspx/CheckZatcaWarning', ''],
+        ['/Inventory/PriceChannelsPage.aspx/SelectPriceChannel', "{'priceChannelCode' : '0','isItemCardMasterCall' : 'true'}"],
+        [IC + 'SearchItemCardMaster', "{ 'searchKey' : '','orderByItemCode' :'true','codeLevelEqualGreater' :0}"]], O.idle).then(function () {
+        return O.quiet ? O.quiet(6000) : null;
+      }).then(function () {
+        goPage();
+        var t0 = Date.now(), early = setInterval(function () {   // before the page's own code asks anything
+          var ok = false;
+          try { ok = fr.contentWindow.location.href !== 'about:blank' && ahHook(fr.contentWindow); } catch (e) { ok = false; }
+          if (ok || F.closed || Date.now() - t0 > 30000) clearInterval(early);
+        }, 8);
+      });
+    } else goPage();
 
     function need() {
       if (F.closed) throw new Error('closed');
@@ -639,11 +731,14 @@ window.ZodForm = (function () {
        Save was run on SMACC's page on 23/11/2026 (item 020004, then cancelled: nothing saved); Save itself has
        never been pressed from here. The barcode is then read back from SMACC to be sure it was kept. */
     F.icShown = function () { return d ? clean($('#cpBulk_cpForm_ItemCode').val()) : ''; };
-    F.icLoad = async function (code) {   // shows the item read-only in SMACC's page (as its own open search does)
+    F.icLoad = async function (code, more) {   // shows the item read-only in SMACC's page (as its own open search does)
       await F.ready; need();
       code = String(code);
       if (editing()) await F.cancel();
       if (F.icShown() === code) return true;
+      await ahead(icAsk(code).concat(more || []), O.idle);
+      need();
+      if (O.quiet) await O.quiet(5000);
       var ddl = $('#cpBulk_cpForm_ddlOpenSearch');
       if (!ddl.length) return false;
       if (!ddl.find('option').filter(function () { return this.value === code; }).length) ddl.append($('<option>').val(code).text(code));
@@ -664,7 +759,8 @@ window.ZodForm = (function () {
       await F.ready; need();
       code = String(code); bc = clean(bc);
       var before = F.msgs.length;
-      if (!await F.icLoad(code)) return { ok: false, msg: msgsSince(before) || 'SMACC did not open the item' };
+      if (!await F.icLoad(code, [[WS + 'IsFieldValueDuplicated', "{ 'table' : 'INV_ItemCardCodesExtended','column' : 'ItemCardCode','value' : '" + btoa(encodeURIComponent(bc)) + "','groupColumn' : '','groupValue' : ''}"],
+        [IC + 'IsNewRecordAllowed', '']])) return { ok: false, msg: msgsSince(before) || 'SMACC did not open the item' };
       if ($('#cpBulk_cpForm_SubItemSupport').is(':checked')) return { ok: false, msg: 'this is a category, not an item' };
       if (!icRow(1).length) return { ok: false, msg: 'the item has no unit' };
       if (F.icBarcodes().some(function (x) { return x.toLowerCase() === bc.toLowerCase(); })) return { ok: true, already: true };
@@ -704,6 +800,7 @@ window.ZodForm = (function () {
       await sleep(200);
       if (!F.icBarcodes().some(function (x) { return x === bc; })) return stop('SMACC did not accept the barcode');
       if (opt.dry) { var seen = F.icBarcodes(); await F.cancel(); return { ok: true, dry: true, held: seen, msg: msgsSince(before) }; }
+      if (O.quiet) await O.quiet(10000);   // SMACC's save is the one step that still holds the screen (one call)
       var r = await F.save(opt.onAsk, { loose: true });
       await sleep(300); await settle();
       if (editing()) await F.cancel();   // SMACC refused: leave its page clean for the next one
@@ -777,6 +874,7 @@ window.ZodForm = (function () {
       // its progress bar holds every button for about 2 s
       if (!await waitFor(function () { var b = firstVisible('.btnSaveAddUpdate'); return b && !b.disabled; }, 8000)) return stop('SMACC did not finish taking the picture');
       if (opt.dry) { await F.cancel(); return { ok: true, dry: true, msg: msgsSince(before) }; }
+      if (O.quiet) await O.quiet(10000);
       var r = await F.save(opt.onAsk, { loose: true });
       await sleep(300); await settle();
       if (editing()) await F.cancel();   // SMACC refused: leave its page clean for the next one
