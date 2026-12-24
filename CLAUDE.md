@@ -5,6 +5,8 @@ SMACC in Arabic). SMACC (https://sa5.smacc.com) is their cloud accounting system
 API**; everything here uses SMACC's internal page calls with the owner's own login session.
 
 ## What the owner wants (in their words, most recent first)
+0. Build 23 (24/12/2026): "we dont need to approve any phone before it send it to the dashboard they all are accepted but
+   i can disable it for the users whenever i want"; locked users see only "the app needs to be updated" (see Build 23).
 1. "I don't want the browser version to ever open. I want the app to have its own thing of
    everything SMACC does": fully native-feeling screens for lists, viewing, **creating** invoices,
    purchases, stock transfers, reports.
@@ -417,6 +419,28 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
     not used by this test (the hub's `wcfg` / `set` ops were called directly). Not covered by the parts: SMACC's own web pages, and a
     screen of a closed part already open stays until the next talk with the hub (every 3 h while used, at once on "Connect now").
     The owner's own phone locks too when the switch is on, until approved (give it «بدون حد»).
+
+## Build 23 / iPhone 1.0.6 (2026-12-24): phones accepted by themselves, every lock reads "the app needs to be updated"
+Owner 24/12/2026: "we dont need to approve any phone before it send it to the dashboard they all are accepted but i can disable
+it for the users whenever i want" and "when users get locked out they wont get a message like ask the admin to give access it
+will just the app need to be updated".
+- Hub (zod-hub, not this repo): with the approval switch `ap` off (the default) `reg` accepts a phone at once (no end date,
+  sends counts, new-phone parts `pf`, marked `auto`); a request left from when the switch was on is accepted at its next
+  `reg`/`sync`. `auto` phones take, from other phones with the same SMACC login, a stop, an end date (when all have one),
+  "no counts" and closed parts: at `reg` if `user` is known, else at the first report (`rep.user`). The owner changing the
+  phone clears `auto`. Computers still wait for approval. Full device list (120) → the phone waits like before.
+  Build 22 phones get the same hub behaviour (reg answers "ok"); only the words below need build 23.
+- App: `showLock` gives pending / blocked / expired the same text «يجب تحديث التطبيق» + «اضغط «تحديث» للمتابعة.» and the
+  button «تحديث» (it asks the hub again, like the old "Check now"); check / none / stale speak of "updates"; the number box
+  is «رقم الجهاز». No end-date line in Settings, no "3 days left, contact the manager" toast, no manager words in the
+  office card or the count lines. A `reg` answered "ok" sets `chk = 0`, so the full answer (end date, counts, parts) comes
+  the next minute. Kept: «أغلق المدير هذا القسم» when the owner closes a part (not a lock).
+- Tested 24/12 (session scratchpad): hub t1 23, t2 44, t3 81 (old flows with the switch on), t4 41 (auto accept, stopped
+  user reinstalling signed in / signed in later, end date / no counts / parts carried, switch on/off, computers wait, join
+  limit, full list); dashboard page 30; app on the stand-in with the hub's real code `b23/lock23.js` 45 (new phone accepted
+  and its count sent at once, full answer follows, waiting / stopped / ended / stale / English lock screens with no
+  manager, approval or subscription word, reinstall of a stopped user locked at once and the owner's log says why).
+  **Not on a real phone yet.**
 
 ## iPhone version (free, in Safari; first built 2026-12-10, version 1.0.0)
 The owner asked for iPhones without Apple's $99 a year. `iphone/` holds the same screens as one user script for

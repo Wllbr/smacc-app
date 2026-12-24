@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZOD SMACC
 // @namespace    https://github.com/Wllbr/smacc-app
-// @version      1.0.5
+// @version      1.0.6
 // @description  ZOD SMACC app for iPhone: open https://sa5.smacc.com/zod-app/
 // @match        https://*.smacc.com/*
 // @run-at       document-start
@@ -625,7 +625,7 @@ function zodShell(ZOD) {
 }
 
 zodShell({
-  version: "1.0.5",
+  version: "1.0.6",
   scan: ZodScan,
   head: "\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover\">\n<title>ZOD SMACC<\/title>\n<meta name=\"theme-color\" content=\"#1565c0\"><meta name=\"format-detection\" content=\"telephone=no\">",
   body: "\n<div id=\"app\">\n  <header id=\"bar\"><button id=\"back\" aria-label=\"back\"><\/button><h1 id=\"title\"><\/h1><button id=\"act\"><\/button><\/header>\n  <main id=\"view\"><\/main>\n  <nav id=\"tabs\"><\/nav>\n<\/div>\n<div id=\"sheet-bg\"><\/div>\n<section id=\"sheet\"><div id=\"sheet-grip\"><\/div><div id=\"sheet-body\"><\/div><\/section>\n<div id=\"toast\"><\/div>\n",
@@ -2218,7 +2218,6 @@ window.ZodForm = (function () {
       else if (r[0] === 'settings') screenSettings(alive);
       else screenHome(alive);
     } catch (e) { showError(e); }
-    hubWarn();
   }
   window.addEventListener('hashchange', render);
 
@@ -6975,7 +6974,7 @@ window.ZodForm = (function () {
       if (r.st === 'none') {   // not asked yet (or removed by the owner): ask to join
         var who = ''; try { who = localStorage.getItem('zodapp|counter') || ''; } catch (e) { who = ''; }
         return hubCall('reg', { name: who, pc: hubModel(), user: user, ver: ver }).then(function (q) {
-          h.st = q.ok ? q.st : ''; h.chk = Date.now(); hubKeep(h); return h.st;
+          h.st = q.ok ? q.st : ''; h.chk = q.ok && q.st === 'ok' ? 0 : Date.now(); hubKeep(h); return h.st;   // accepted at once (build 23 hub): the full answer next minute
         });
       }
       h.st = r.st; h.name = r.name || h.name || '';
@@ -7062,7 +7061,7 @@ window.ZodForm = (function () {
      server error counts as reached (phones keep working if the hub's storage has a problem). The phone's data (counts,
      drafts, queues) stays on the phone and is there again when the app opens. SMACC's own pages are not locked: they are
      SMACC's, with SMACC's logins. The repo is public: this keeps honest users honest, it is not proof against a developer. */
-  var LK = { cur: null, warn: 0 }, LOCK_STALE = 7 * 864e5, perf0 = performance.now();
+  var LK = { cur: null }, LOCK_STALE = 7 * 864e5, perf0 = performance.now();
   function hubNow(h) { return Math.max(Date.now() + (h.off || 0), h.hl || 0); }
   function hubClock(h) {   // time seen: never goes back, and grows while the app runs even if the phone's clock was set back
     var p = performance.now(), d = Math.max(0, p - perf0);
@@ -7086,16 +7085,7 @@ window.ZodForm = (function () {
     if (h.st === 'pending') return 'pending';
     return h.chk ? 'none' : 'check';
   }
-  function daysLeft(h) { return Math.max(0, Math.ceil((h.exp - hubNow(h)) / 864e5)); }
-  function leftTxt(n) {
-    if (S.lang !== 'ar') return n === 1 ? '1 day left' : n + ' days left';
-    return n <= 1 ? 'باقي يوم واحد' : n === 2 ? 'باقي يومان' : 'باقي ' + n + (n <= 10 ? ' أيام' : ' يوماً');
-  }
-  function subTxt(h) {   // the subscription line in Settings
-    if (h.st !== 'ok') return '';
-    if (!h.exp) return L('الاشتراك: بدون تاريخ انتهاء', 'Subscription: no end date');
-    return L('الاشتراك: حتى ', 'Subscription: until ') + dmy(new Date(h.exp)) + ' (' + leftTxt(daysLeft(h)) + ')';
-  }
+  // build 23: no end-date line in Settings and no "3 days left, contact the manager" warning (the owner: no hint of a manager)
   function showLock() {
     gen++;
     closeSheet();
@@ -7104,22 +7094,21 @@ window.ZodForm = (function () {
     view.textContent = '';
     var h = hubMe(), s = LK.cur || lockOf() || 'check', busy = HB.busy;
     if (busy && s === 'none') s = 'check';   // asking the hub right now
+    // build 23 (owner 24/12/2026: "when users get locked out they wont get a message like ask the admin to give access it will
+    // just the app need to be updated"): stopped, ended or waiting for approval all read "the app needs to be updated"
+    var UPD = [L('يجب تحديث التطبيق', 'The app needs to be updated'), L('اضغط «تحديث» للمتابعة.', 'Tap "Update" to continue.')];
     var T = {
-      check: [L('جارٍ التحقق من اشتراك هذا الجوال…', 'Checking this phone\'s subscription…'), ''],
-      none: [L('يحتاج التطبيق اتصالاً بالإنترنت للتحقق من اشتراك هذا الجوال.', 'The app needs the internet to check this phone\'s subscription.'),
-        L('اتصل بالإنترنت ثم اضغط «تحقق الآن».', 'Connect to the internet, then tap "Check now".')],
-      pending: [L('هذا الجوال ينتظر موافقة مدير التطبيق.', 'This phone is waiting for the app manager\'s approval.'),
-        L('أعطِ المدير رقم هذا الجوال أدناه. يفتح التطبيق وحده بعد الموافقة.', 'Give the manager this phone\'s number below. The app opens by itself once approved.')],
-      blocked: [L('أوقف مدير التطبيق هذا الجوال.', 'The app manager stopped this phone.'), L('تواصل مع المدير.', 'Contact the manager.')],
-      expired: [L('انتهى اشتراك التطبيق على هذا الجوال', 'The app\'s subscription on this phone has ended') + (h.exp ? ' (' + dmy(new Date(h.exp)) + ')' : '.'),
-        L('للتجديد تواصل مع مدير التطبيق، ثم اضغط «تحقق الآن».', 'To renew, contact the app manager, then tap "Check now".')],
-      stale: [L('لم يتصل التطبيق بالمكتب منذ أكثر من 7 أيام.', 'The app has not reached the office for more than 7 days.'),
-        L('اتصل بالإنترنت ثم اضغط «تحقق الآن».', 'Connect to the internet, then tap "Check now".')]
+      check: [L('جارٍ التحقق من التحديثات…', 'Checking for updates…'), ''],
+      none: [L('يحتاج التطبيق اتصالاً بالإنترنت للتحقق من التحديثات.', 'The app needs the internet to check for updates.'),
+        L('اتصل بالإنترنت ثم اضغط «تحديث».', 'Connect to the internet, then tap "Update".')],
+      pending: UPD, blocked: UPD, expired: UPD,
+      stale: [L('لم يتحقق التطبيق من التحديثات منذ أكثر من 7 أيام.', 'The app has not checked for updates for more than 7 days.'),
+        L('اتصل بالإنترنت ثم اضغط «تحديث».', 'Connect to the internet, then tap "Update".')]
     }[s] || ['', ''];
     var c = add(el('div', 'card signin lock'), el('div', 'brand', 'ZOD SMACC'), el('div', 'lockt', T[0]), T[1] ? el('div', 'muted small', T[1]) : null,
-      add(el('div', 'lockid'), el('div', 'muted small', L('رقم هذا الجوال', 'This phone\'s number')), el('b', null, h.id.slice(0, 6)), el('div', 'muted small', L('جوال ', 'Phone ') + hubModel())));
+      add(el('div', 'lockid'), el('div', 'muted small', L('رقم الجهاز', 'Device number')), el('b', null, h.id.slice(0, 6)), el('div', 'muted small', L('جوال ', 'Phone ') + hubModel())));
     if (busy || s === 'check') c.appendChild(spinner());
-    var b = el('button', 'btn', busy ? L('جارٍ التحقق…', 'Checking…') : L('تحقق الآن', 'Check now'));
+    var b = el('button', 'btn', busy ? L('جارٍ التحقق…', 'Checking…') : L('تحديث', 'Update'));
     b.disabled = busy;
     b.addEventListener('click', function () { HB.force = true; hubTick(); });
     add(c, b, el('div', 'muted small lockkeep', L('بياناتك على هذا الجوال محفوظة (الجرد والمسودات)، وتعود عند فتح التطبيق.', 'Your data on this phone (counts, drafts) is kept and comes back when the app opens.')));
@@ -7137,21 +7126,11 @@ window.ZodForm = (function () {
     if (mk && mk.F && mk.F.saving) return;   // never in the middle of a save in SMACC: the next minute
     render();
   }
-  function hubWarn() {   // 3 days or less left: say so (once in 12 hours)
-    var h = hubMe();
-    if (h.st !== 'ok' || !h.exp || Date.now() - LK.warn < 12 * 3600000) return;
-    var n = daysLeft(h);
-    if (n > 3) return;
-    LK.warn = Date.now();
-    setTimeout(function () {
-      toast(L('ينتهي اشتراك التطبيق على هذا الجوال في ', 'The app\'s subscription on this phone ends on ') + dmy(new Date(h.exp)) + ' (' + leftTxt(n) + L('). للتجديد تواصل مع مدير التطبيق.', '). To renew, contact the app manager.'), 8000);
-    }, 700);
-  }
 
   function hubText(c) {   // the office line of a count
     var h = hubMe();
-    if (h.st === 'pending') return [L('المكتب: هذا الجوال ينتظر موافقة المدير في لوحة التحكم. يصل العدّ كله بعد الموافقة.', 'Office: this phone waits for the owner\'s approval in the control page. The whole count goes there after it.'), 'warn'];
-    if (h.st === 'blocked') return [L('المكتب: أوقف المدير هذا الجوال، فلا يُرسل العدّ. أرسل ملف Excel.', 'Office: the owner stopped this phone, the count is not sent. Send the Excel file.'), 'bad'];
+    if (h.st === 'pending') return [L('المكتب: لم يُرسل بعد، يُعاد تلقائياً.', 'Office: not sent yet, it is tried again by itself.'), 'warn'];
+    if (h.st === 'blocked' || h.st === 'expired') return [L('المكتب: لم يُرسل، يجب تحديث التطبيق. أرسل ملف Excel.', 'Office: not sent, the app needs to be updated. Send the Excel file.'), 'bad'];
     if (h.st !== 'ok') return [L('المكتب: غير متصل بعد (يحتاج إنترنت).', 'Office: not connected yet (needs the internet).'), ''];
     if (h.cnt === false) return c ? ['', ''] : [L('متصل · هذا الجوال لا يرسل الجرد إلى المكتب', 'Connected · this phone does not send counts to the office'), 'ok'];
     if (!c) return [L('المكتب: متصل', 'Office: connected') + (h.name ? ' · ' + h.name : ''), 'ok'];
@@ -7173,12 +7152,11 @@ window.ZodForm = (function () {
   function hubCard() {
     var card = el('div', 'card'), h = hubMe(), go2 = el('button', 'pill', L('اتصال الآن', 'Connect now'));
     card.appendChild(add(el('div', 'set'), add(el('div', 'grow'), hubLine(null), el('div', 'muted small', L('رقم هذا الجوال في لوحة التحكم: ', 'This phone in the control page: ') + h.id.slice(0, 6) + ' · ' + L('جوال ', 'Phone ') + hubModel())), go2));
-    var sub = subTxt(h), off = Object.keys(FEAT_AR).filter(function (k) { return !feat(k); });
-    if (sub) card.appendChild(el('div', 'small', sub));
+    var off = Object.keys(FEAT_AR).filter(function (k) { return !feat(k); });
     if (off.length) card.appendChild(el('div', 'small hub-warn', L('أغلق المدير على هذا الجوال: ', 'Closed on this phone by the manager: ') + off.map(function (k) { return L(FEAT_AR[k][0], FEAT_AR[k][1]); }).join(L('، ', ', '))));
     card.appendChild(el('div', 'muted small', h.cnt === false
-      ? L('يوافق مدير التطبيق على الجوال ويحدد مدة استخدامه.', 'The app manager approves the phone and sets how long it may be used.')
-      : L('يصل كل جرد على هذا الجوال إلى المكتب تلقائياً (ما عُدّ ووقته فقط). يوافق المدير على الجوال ويحدد مدة استخدامه من لوحة التحكم في إضافة ZOD أو صفحة الإدارة.', 'Every count on this phone goes to the office by itself (only what was counted and when). The owner approves the phone and sets how long it may be used, in the ZOD add-on\'s control page or the admin page.')));
+      ? ''
+      : L('يصل كل جرد على هذا الجوال إلى المكتب تلقائياً (ما عُدّ ووقته فقط).', 'Every count on this phone goes to the office by itself (only what was counted and when).')));
     go2.addEventListener('click', function () { HB.force = true; go2.disabled = true; hubTick(); setTimeout(function () { go2.disabled = false; }, 4000); toast(L('جارٍ الاتصال بالمكتب…', 'Connecting to the office…')); });
     return card;
   }
