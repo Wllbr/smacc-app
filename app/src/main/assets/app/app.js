@@ -175,15 +175,25 @@
   function drawTabs(cur) {
     tabsEl.textContent = '';
     TABS.forEach(function (t) {
-      var b = add(el('button', cur === t[0] || (t[0] === 'docs/si' && cur.indexOf('doc') === 0) ? 'on' : ''), icon(t[1]), el('span', null, L(t[2], t[3])));
-      b.addEventListener('click', function () { if (route().join('/') !== t[0]) { depth = 0; location.replace('#/' + t[0]); } });
+      var to = t[0];
+      if (to === 'docs/si') { var k = firstDocs(); if (!k) return; to = 'docs/' + k; }   // the documents this phone may open
+      else if (!routeOk(to.split('/'))) return;
+      var b = add(el('button', cur === to || (t[0] === 'docs/si' && cur.indexOf('doc') === 0) ? 'on' : ''), icon(t[1]), el('span', null, L(t[2], t[3])));
+      b.addEventListener('click', function () { if (route().join('/') !== to) { depth = 0; location.replace('#/' + to); } });
       tabsEl.appendChild(b);
     });
   }
   function render() {
     closeSheet();
+    LK.cur = lockOf();
+    if (LK.cur) { showLock(); return; }   // build 22: not approved, stopped or past its end date at the hub
     document.body.classList.remove('login');
     var r = route(), my = ++gen;
+    LK.fsig = JSON.stringify(featOff());
+    if (!routeOk(r)) {   // a part the owner closed on this phone (also when it was closed while it was open)
+      toast(L('أغلق المدير هذا القسم على هذا الجوال', 'The manager closed this section on this phone'), 4000);
+      history.replaceState(null, '', '#/home'); depth = 0; r = ['home'];
+    }
     view.textContent = ''; view.scrollTop = 0;
     drawTabs(r.join('/'));
     var alive = function () { return my === gen; };
@@ -201,6 +211,7 @@
       else if (r[0] === 'settings') screenSettings(alive);
       else screenHome(alive);
     } catch (e) { showError(e); }
+    hubWarn();
   }
   window.addEventListener('hashchange', render);
 
@@ -227,6 +238,7 @@
     location.href = '/Login.aspx';
   }
   function showLogin(msg) {
+    if (lockOf()) { render(); return; }   // the lock comes first
     gen++;
     closeSheet();
     document.body.classList.add('login');
@@ -250,7 +262,7 @@
   }
   window.__appFill = function (u, p) {   // the app hands the saved login back (only to this screen)
     clearTimeout(autoWait);
-    if (!document.body.classList.contains('login')) return;
+    if (!document.body.classList.contains('login') || LK.cur) return;
     signIn(String(u || ''), String(p || ''), true, true);
   };
   function loginForm(msg, other) {
@@ -427,22 +439,22 @@
     };
     add(view, el('h2', null, L('القوائم', 'Menu')));
     add(tiles,   // only what this login may open in SMACC (its menu)
-      tile(IC.plus, 'فاتورة مبيعات جديدة', 'New sales invoice', function () { go('new/si'); }, 'main'),
+      feat('si') ? tile(IC.plus, 'فاتورة مبيعات جديدة', 'New sales invoice', function () { go('new/si'); }, 'main') : null,
       can('salesreturnpage') ? tile(IC.undo, 'مرتجع مبيعات جديد', 'New sales return', function () { go('new/sr'); }) : null,
       can('stocktransferpage') ? tile(IC.swap, 'تحويل مخزون جديد', 'New stock transfer', function () { go('new/st'); }) : null,
-      tile(IC.addp, 'عميل جديد', 'New customer', function () { newCustSheet({}, function (c) { custSheet(c); }); }),
-      tile(IC.doc, 'فواتير المبيعات', 'Sales invoices', function () { go('docs/si'); }),
+      feat('cust') ? tile(IC.addp, 'عميل جديد', 'New customer', function () { newCustSheet({}, function (c) { custSheet(c); }); }) : null,
+      feat('si') ? tile(IC.doc, 'فواتير المبيعات', 'Sales invoices', function () { go('docs/si'); }) : null,
       can('salesreturnpage') ? tile(IC.undo, 'مرتجعات المبيعات', 'Sales returns', function () { go('docs/sr'); }) : null,
       can('salesquotationpage') ? tile(IC.quote, 'عروض الأسعار', 'Quotations', function () { go('docs/sq'); }) : null,
       can('purchaseinvoicepage') ? tile(IC.cart, 'فواتير المشتريات', 'Purchases', function () { go('docs/pi'); }) : null,
       can('purchasereturnpage') ? tile(IC.undo, 'مرتجعات المشتريات', 'Purchase returns', function () { go('docs/pr'); }) : null,
       can('stocktransferpage') ? tile(IC.swap, 'تحويلات المخزون', 'Stock transfers', function () { go('docs/st'); }) : null,
-      tile(IC.box, 'الأصناف والأسعار', 'Items & prices', function () { go('items'); }),
-      tile(IC.person, 'العملاء', 'Customers', function () { go('customers'); }),
-      tile(IC.count, 'جرد المخزون', 'Stock count', function () { go('inv'); }),
+      feat('items') ? tile(IC.box, 'الأصناف والأسعار', 'Items & prices', function () { go('items'); }) : null,
+      feat('cust') ? tile(IC.person, 'العملاء', 'Customers', function () { go('customers'); }) : null,
+      feat('inv') ? tile(IC.count, 'جرد المخزون', 'Stock count', function () { go('inv'); }) : null,
       can('stockadjustmentpage') ? tile(IC.tune, 'تسويات المخزون', 'Stock adjustments', function () { go('adj'); }) : null,
       can('itemcardopeningstockpage') ? tile(IC.level, 'مخزون أول المدة', 'Opening stock', function () { go('new/os'); }) : null,
-      tile(IC.chart, 'التقارير', 'Reports', function () { go('reports'); }));
+      feat('rep') ? tile(IC.chart, 'التقارير', 'Reports', function () { go('reports'); }) : null);
     add(view, tiles);
   }
 
@@ -471,7 +483,7 @@
   var PAGE = 20, DOC_SHAPE = /^[A-Za-z]*-?\d+(-\d+)?$/;
   function screenDocs(kind, alive) {
     var mine = Object.keys(DOCS).filter(function (k) { return can(pageKey(DOCS[k].url)); });
-    if (!mine.length) mine = ['si'];
+    if (!mine.length) mine = [feat('si') ? 'si' : kind];
     if (mine.indexOf(kind) < 0) kind = mine[0];
     var D = DOCS[kind];
     setBar(L(D.ar, D.en), true, IC.plus, function () { go('new/' + kind); });
@@ -660,8 +672,8 @@
 
     var btn = function (cls, text, fn) { var b = el('button', 'btn ' + cls, text); b.addEventListener('click', fn); box.appendChild(b); };
     if (D.print) printRow(box, kind, no);
-    if (kind === 'sq' && can('salesinvoicepage') && lines.length) btn('', L('تحويل إلى فاتورة مبيعات', 'Turn into a sales invoice'), function () { quoteToInvoice(h, lines); });
-    if (D.ret) btn('ghost', L('عمل مرتجع', 'Make a return'), function () { go('new/' + (kind === 'si' ? 'sr' : 'pr') + '/' + encodeURIComponent(no)); });
+    if (kind === 'sq' && can('salesquotationpage') && can('salesinvoicepage') && lines.length) btn('', L('تحويل إلى فاتورة مبيعات', 'Turn into a sales invoice'), function () { quoteToInvoice(h, lines); });
+    if (D.ret && feat(kind === 'si' ? 'sr' : 'pr')) btn('ghost', L('عمل مرتجع', 'Make a return'), function () { go('new/' + (kind === 'si' ? 'sr' : 'pr') + '/' + encodeURIComponent(no)); });
     if (D.open && !IOS) btn('ghost', L('تعديل في SMACC', 'Edit in SMACC'), function () { smacc(D.url + '#zod-open=' + encodeURIComponent(no)); });
   }
   /* A quotation → a new sales invoice in the app: customer, branch, salesperson, invoice type and the items with
@@ -790,7 +802,7 @@
           if (hit) rows = [hit];
         }
         // an unknown barcode (from the camera, or 8-14 digits from a barcode reader): link it to the item picked next
-        if (!rows.length && exact && canLink() && bcValid(bcKey(t)) && (cam || /^\d{8,14}$/.test(bcKey(t)))) { setPend(bcKey(t)); inp.value = ''; buzz(250); inp.focus(); return; }
+        if (!rows.length && exact && canLink() && feat('bc') && bcValid(bcKey(t)) && (cam || /^\d{8,14}$/.test(bcKey(t)))) { setPend(bcKey(t)); inp.value = ''; buzz(250); inp.focus(); return; }
         if (!rows.length) { info.textContent = L('لا توجد أصناف', 'No items found'); return; }
         var shown = rows.slice(0, 60), cards = shown.map(function (it) {
           var c = itemRow(it, wh);
@@ -818,7 +830,7 @@
       add(p, el('h3', null, it.name), add(el('div', 'muted small'), ltr(it.code)));
       var c = el('div', 'card'), st = el('div', 'card'), bcWrap = el('div');
       c.appendChild(spinner());
-      if (link && canLink()) add(p, linkTop(it, link, ''), bcWrap);   // the barcode first: that is what the user came for
+      if (link && canLink() && feat('bc')) add(p, linkTop(it, link, ''), bcWrap);   // the barcode first: that is what the user came for
       picBox(p, it);
       var hideSt = countOpen();   // blind stock count going on: no stock
       add(p, c, el('h2', null, L('المخزون في كل فرع', 'Stock in each branch')), st);
@@ -837,8 +849,10 @@
         if (!prices.length) kv(c, L('السعر', 'Price'), money(it.price), true);
         kv(c, L('سعر التجزئة مع الضريبة 15%', 'Retail with 15% VAT'), money(retail * 1.15), true);
         var cost = Number(u.AverageCost) || Number(u.CostPrice) || 0;
-        kv(c, L('التكلفة', 'Cost'), money(cost), true);
-        if (cost && retail < cost) c.appendChild(el('div', 'pill bad', L('السعر أقل من التكلفة', 'Price is below cost')));
+        if (costOk()) {
+          kv(c, L('التكلفة', 'Cost'), money(cost), true);
+          if (cost && retail < cost) c.appendChild(el('div', 'pill bad', L('السعر أقل من التكلفة', 'Price is below cost')));
+        }
       }).catch(function () { c.textContent = L('تعذر تحميل السعر', 'Could not load the price'); }).then(function () {
         return hideSt ? null : ws('SelectItemCardCurrentStockInAllWarehouses', "{ 'itemCode' : " + code + "}");
       }).then(function (rows) {
@@ -1188,7 +1202,7 @@
       add(p, c);
       var nb = el('button', 'btn', L('فاتورة جديدة لهذا العميل', 'New invoice for this customer'));
       nb.addEventListener('click', function () { closeSheet(); go('new/si/' + encodeURIComponent(code)); });
-      add(p, nb);
+      if (feat('si')) add(p, nb);
       var hist = el('div');
       add(p, el('h2', null, L('المشتريات السابقة', 'Previous purchases')), hist);
       post(CUST + '/LoadRec', "{ 'key' : '" + q(code) + "'}").then(function (o) {
@@ -1498,7 +1512,7 @@
     var wl = lockFor('si');
     if (wl.whOff && wl.wh) { S.wh = wl.wh; work.appendChild(fixedRow(L('فرع البحث عن الأصناف', 'Branch for item search'), wl.whName || wl.wh)); }
     else row(work, L('فرع البحث عن الأصناف', 'Branch for item search'), whSel, L('يظهر مخزون هذا الفرع بجانب كل صنف', 'Shows this branch\'s stock next to each item'));
-    row(work, L('إظهار التكلفة', 'Show cost'), sw(S.cost !== false, function (v) { S.cost = v; saveS(); }), L('متوسط تكلفة الصنف بجانب السعر والمخزون عند البحث', 'The item\'s average cost next to its price and stock in searches'));
+    if (feat('cost')) row(work, L('إظهار التكلفة', 'Show cost'), sw(S.cost !== false, function (v) { S.cost = v; saveS(); }), L('متوسط تكلفة الصنف بجانب السعر والمخزون عند البحث', 'The item\'s average cost next to its price and stock in searches'));
     row(work, L('تجهيز صفحة الفاتورة مسبقاً', 'Keep the invoice page ready'), sw(S.warm !== false, function (v) { S.warm = v; saveS(); if (!v && mk && route()[0] !== 'new') dropForm(); }),
       L('تفتح الفاتورة الجديدة وتُراجع أسرع (ذاكرة أكثر قليلاً)', 'New invoices open and review faster (a little more memory)'));
     var cl = cxLoad(), cxInfo = !cl ? L('لم تُحمَّل بعد', 'Not loaded yet') : cl.done ? qty(cl.rows.length) + L(' عميل · ', ' customers · ') + dmy(new Date(cl.t)) : Math.round(cl.rows.length / Math.max(1, cl.total) * 100) + '%';
@@ -1619,7 +1633,39 @@
   var PERMS = null, LOCKS = {}, onLocks = null;
   try { PERMS = JSON.parse(localStorage.getItem('zodapp|perms') || 'null'); } catch (e) { PERMS = null; }
   try { LOCKS = JSON.parse(localStorage.getItem('zodapp|locks') || '{}') || {}; } catch (e) { LOCKS = {}; }
-  function can(page) { return !PERMS || !PERMS.p || !!PERMS.p[page]; }   // not known yet: shown, SMACC still decides
+  /* build 22: what the owner lets this phone use (the ZOD hub's dashboard; hubMe().f = the parts turned off, e.g.
+     { cost: false, inv: false }). On top of SMACC's own rights: a part off here is hidden even when SMACC allows it. */
+  var FEAT_AR = { si: ['فواتير المبيعات', 'Sales invoices'], sr: ['مرتجعات المبيعات', 'Sales returns'], sq: ['عروض الأسعار', 'Quotations'], pi: ['فواتير المشتريات', 'Purchases'],
+    pr: ['مرتجعات المشتريات', 'Purchase returns'], st: ['تحويلات المخزون', 'Stock transfers'], inv: ['الجرد', 'Stock count'], adj: ['التسويات وأول المدة', 'Adjustments and opening stock'],
+    items: ['الأصناف والأسعار', 'Items & prices'], cost: ['التكلفة والربح', 'Cost and profit'], cust: ['العملاء', 'Customers'], rep: ['التقارير', 'Reports'],
+    pic: ['صور الأصناف', 'Item pictures'], bc: ['ربط الباركود', 'Barcode linking'] };
+  var PAGE_F = { salesinvoicepage: 'si', salesreturnpage: 'sr', salesquotationpage: 'sq', purchaseinvoicepage: 'pi', purchasereturnpage: 'pr', stocktransferpage: 'st', stockadjustmentpage: 'adj', itemcardopeningstockpage: 'adj' };
+  var FC = { raw: null, f: {} };
+  function featOff() {   // read from the phone's hub record (kept small; parsed again only when it changed)
+    var raw = null;
+    try { raw = localStorage.getItem('zodapp|hub'); } catch (e) { raw = null; }
+    if (raw !== FC.raw) {
+      FC.raw = raw; FC.f = {};
+      try { var f = (JSON.parse(raw || 'null') || {}).f; if (f && typeof f === 'object') FC.f = f; } catch (e) { /* none */ }
+    }
+    return FC.f;
+  }
+  function feat(k) { return featOff()[k] !== false; }
+  function costOk() { return S.cost !== false && feat('cost'); }   // cost and profit shown (the phone's setting and the owner's)
+  function can(page) {   // not known yet: shown, SMACC still decides
+    var k = PAGE_F[page];
+    if (k && !feat(k)) return false;
+    return !PERMS || !PERMS.p || !!PERMS.p[page];
+  }
+  function routeOk(r) {   // may this phone open this screen (the owner's parts)
+    var k = r[0] === 'new' ? (r[1] === 'sa' || r[1] === 'os' ? 'adj' : r[1]) : r[0] === 'docs' || r[0] === 'doc' ? r[1] || 'si'
+      : { inv: 'inv', adj: 'adj', items: 'items', customers: 'cust', reports: 'rep' }[r[0]];
+    return !k || !FEAT_AR[k] || feat(k);
+  }
+  function firstDocs() {   // the documents tab: the first list this phone may open (as before: sales invoices when none is known)
+    var k = ['si', 'sr', 'sq', 'pi', 'pr', 'st'].filter(function (x) { return can(pageKey(DOCS[x].url)); })[0];
+    return k || (feat('si') ? 'si' : '');
+  }
   function setPerms(p) {
     var old = PERMS && PERMS.p ? Object.keys(PERMS.p).sort().join() : '', now = Object.keys(p).sort().join();
     PERMS = { t: Date.now(), p: p };
@@ -1820,7 +1866,7 @@
   function stockPill(n) { return add(el('span', 'pill ' + (n > 0 ? 'ok' : n < 0 ? 'bad' : 'zero')), ltr(qty(n))); }
   function showCost(cs, it) {
     cs.textContent = '';
-    if (!it.cost || S.cost === false) return;
+    if (!it.cost || !costOk()) return;
     add(cs, document.createTextNode(L('التكلفة ', 'Cost ')), ltr(money(it.cost)));
     cs.classList.toggle('bad', !!(it.price && it.price < it.cost));
   }
@@ -1855,7 +1901,7 @@
     return c;
   }
   function fillCosts(rows, cards, live) {   // one at a time for the first rows, stopped by a new search
-    if (S.cost === false) return;
+    if (!costOk()) return;
     var i = 0, n = Math.min(rows.length, 15);
     (function next() {
       if (i >= n || !live()) return;
@@ -2058,7 +2104,7 @@
       })();
     }
     function fillLineCosts() {   // the average cost (for cost and profit) of lines that came without it: a kept draft, a quotation
-      if (M.who !== 'cust' || S.cost === false) return;
+      if (M.who !== 'cust' || !costOk()) return;
       var todo = dr.lines.filter(function (ln) { return ln.cost == null; }), i = 0;
       if (!todo.length) return;
       (function next() {
@@ -2077,7 +2123,7 @@
           btnOf('ghost', L('رجوع للفاتورة بدون تحويل', 'Back to the invoice without a transfer'), function () { go('new/si'); }));
       }
       if (kind === 'si' && dr.fromQuote) add(view, note('ok', L('من عرض السعر ', 'From quotation ') + dr.fromQuote + L('. راجع الأصناف والكميات ثم «مراجعة وحفظ».', '. Check the items and quantities, then "Review and save".')));
-      var cap = kind === 'si' && capQty(), showPf = M.who === 'cust' && S.cost !== false;
+      var cap = kind === 'si' && capQty(), showPf = M.who === 'cust' && costOk();
       var h = el('div', 'card');
       if (M.who === 'cust') {
         add(h, pickRow(L('العميل', 'Customer'), dr.cust ? dr.cust.name : '', dr.cust ? dr.cust.code + (dr.cust.vat ? ' · ' + dr.cust.vat : '') : '', function () {
@@ -2195,7 +2241,7 @@
           else {
             ex = { code: it.code, name: it.name, qty: 1, listPrice: it.price, price: null, disc: 0, stock: it.stock, cost: it.cost != null ? it.cost : null };
             dr.lines.push(ex);
-            if (!M.cost && S.cost !== false && it.cost == null) costOf(it.code).then(function (v) { ex.cost = v; save(); soon(); }, noop);
+            if (!M.cost && costOk() && it.cost == null) costOf(it.code).then(function (v) { ex.cost = v; save(); soon(); }, noop);
           }
           save(); draw();
           return ex.qty;
@@ -2259,10 +2305,10 @@
         var upd = function () {
           var v = readNum(pr); v = v == null && !M.cost ? ln.listPrice : v;
           withVat.textContent = (M.vat && v != null ? L('السعر مع الضريبة: ', 'Price with VAT: ') + money(v * 1.15) : '') +
-            (!M.cost && ln.cost && S.cost !== false ? (M.vat && v != null ? ' · ' : '') + L('التكلفة: ', 'Cost: ') + money(ln.cost) + (v != null && v < ln.cost ? ' ⚠' : '') : '');
+            (!M.cost && ln.cost && costOk() ? (M.vat && v != null ? ' · ' : '') + L('التكلفة: ', 'Cost: ') + money(ln.cost) + (v != null && v < ln.cost ? ' ⚠' : '') : '');
           // the profit as it is typed: (price × quantity − discount) − cost × quantity
           pfBox.textContent = '';
-          if (M.who === 'cust' && S.cost !== false) {
+          if (M.who === 'cust' && costOk()) {
             var n = readNum(qn), dsc = readNum(dc) || 0;
             if (n == null) n = ln.qty;
             var pf = profitOf(v, n, dsc, ln.cost);
@@ -2543,7 +2589,7 @@
     if (problems.length) p.appendChild(note('bad', problems.join('\n')));
     if (warn.length) p.appendChild(note('warn', warn.join('\n')));
     var tcard = totalsCard(kind, tot, lines);
-    if ((kind === 'si' || kind === 'sq') && S.cost !== false && tot.vat != null) {   // profit on SMACC's own figures
+    if ((kind === 'si' || kind === 'sq') && costOk() && tot.vat != null) {   // profit on SMACC's own figures
       var cost = 0, miss = 0, byCode = {};
       dr.lines.forEach(function (ln) { if (ln.cost > 0) byCode[ln.code] = ln.cost; });
       lines.forEach(function (x) { if (byCode[x.code]) cost += byCode[x.code] * x.qty; else miss++; });
@@ -3021,7 +3067,7 @@
       if (j && j.st === 'ok' && j.at > Date.now() - 3000 && PIC[it.code]) show(PIC[it.code].src);
       drawJob();
     }, function () { return wrap.isConnected; });
-    if (!canLink() || !window.ZodForm || !window.ZodForm.shrinkImage) return;
+    if (!canLink() || !feat('pic') || !window.ZodForm || !window.ZodForm.shrinkImage) return;
     function picInput(camera) {
       var i = el('input');
       i.type = 'file'; i.accept = 'image/*'; i.style.display = 'none';
@@ -3129,7 +3175,7 @@
 
   function barcodeBox(p, it, cnt) {   // the item's barcodes in SMACC and a box to scan one more in: linked by the scan itself
     var box = { known: null }, bcIn;
-    if (!cnt && !canLink()) return box;
+    if ((!cnt && !canLink()) || !feat('bc')) return box;   // the owner may close barcode linking on this phone
     var bcHave = el('div', 'muted small bchave'), bcMsg = el('div'), askBox = el('div'), known = null, failed = false;
     bcIn = el('input'); bcIn.type = 'text'; bcIn.dir = 'ltr'; bcIn.autocomplete = 'off'; bcIn.setAttribute('enterkeyhint', 'done');
     bcIn.placeholder = L('امسح أو اكتب الباركود', 'Scan or type the barcode');
@@ -3958,7 +4004,7 @@
         if (hit && codeLike) { HIT[key] = { code: hit.code, name: hit.name }; found(hit, 'scan', cam, t); return; }
         if (hit) { found(hit, 'pick', cam, t); return; }   // a name typed + Enter, one item: its window
         // an unknown barcode (from the camera, or 8-14 digits from a barcode reader): link it to the next item picked
-        if (!rows.length && bcValid(k) && (cam || /^\d{8,14}$/.test(k))) { setPend(k); inp.value = ''; buzz(250); focusBack(cam); return; }
+        if (!rows.length && feat('bc') && bcValid(k) && (cam || /^\d{8,14}$/.test(k))) { setPend(k); inp.value = ''; buzz(250); focusBack(cam); return; }
         if (!cam && !inp.value) inp.value = t;   // taken out on Enter (a barcode reader's next scan must not be added to it)
         if (!rows.length) { add(res, note('warn', L('لا يوجد صنف بهذا الرمز أو الاسم: ', 'No item with this code or name: ') + t), notFoundBtn(t)); buzz(250); if (!cam) inp.select(); return; }
         showRows(rows);
@@ -4006,7 +4052,7 @@
         else stockIn(it.code, c.wh, c.whName).then(show, function () { sysRow.textContent = ''; });
       }
       add(p, el('h3', null, it.name), add(el('div', 'muted small'), ltr(it.code)),
-        link ? linkTop(it, link, c.id) : null,
+        link && feat('bc') ? linkTop(it, link, c.id) : null,
         info,
         field(have ? L('أضف كمية، أو اكتب العدد كاملاً واضغط «تعيين»', 'Add a quantity, or type the full count and tap "Set"') : L('الكمية المعدودة', 'Counted quantity'), n));
       /* A very large number (owner, 17/12/2026: 'Asks "pieces or cartons?"'): at فرع الإنارة a tape was saved as 1,000
@@ -4910,7 +4956,15 @@
     if (h.st === 'ok' && (Date.now() - (h.rep || 0) > 20 * 3600000 || h.repV !== sig)) rep = { ver: ver, user: user, run: IOS ? 'iphone' : 'android' };
     return hubCall('sync', rep ? { rep: rep } : {}).then(function (r) {
       h.chk = Date.now();
-      if (!r.ok) { hubKeep(h); return h.st; }
+      if (!r.ok) {
+        if (r.code >= 500) h.ok5 = hubNow(h);   // the hub is there but has a problem (its storage): counts as reached for the lock
+        hubKeep(h);
+        return h.st;
+      }
+      if (typeof r.now === 'number' && r.now > 0) { h.off = r.now - Date.now(); h.hl = r.now; h.seenH = r.now; }   // the hub's clock
+      h.ap = r.ap === true;   // must a phone be approved before it is used (the owner's switch; a hub without it: no)
+      if (r.f && typeof r.f === 'object') { var f = {}; Object.keys(r.f).forEach(function (k) { if (r.f[k] === false && FEAT_AR[k]) f[k] = false; }); h.f = f; }
+      if (r.kind === 'phone') { h.exp = Number(r.exp) || 0; h.cnt = r.cnt !== false; }
       if (r.st === 'none') {   // not asked yet (or removed by the owner): ask to join
         var who = ''; try { who = localStorage.getItem('zodapp|counter') || ''; } catch (e) { who = ''; }
         return hubCall('reg', { name: who, pc: hubModel(), user: user, ver: ver }).then(function (q) {
@@ -4956,7 +5010,9 @@
       if (r.ok) { c.hubAt = at0; c.hubT = Date.now(); if (ix) c.hubIx = ixv; c.hubErr = ''; }
       else if (r.code !== 429) {   // 429: sent a moment ago from here, the next try is in a minute
         c.hubErr = r.err || String(r.code || 'net');
-        if (r.code === 403) { var h = hubMe(); h.st = r.err === 'blocked' ? 'blocked' : ''; h.chk = 0; hubKeep(h); }   // ask the hub again, no more sends
+        var h = hubMe();
+        if (r.code === 403) { h.st = r.err === 'blocked' || r.err === 'expired' ? r.err : ''; h.chk = 0; hubKeep(h); }   // ask the hub again, no more sends
+        if (r.err === 'nocnt') { h.cnt = false; hubKeep(h); }   // the owner set this phone not to send counts
       }
       cntKeep(c);
       return !!r.ok;
@@ -4964,29 +5020,133 @@
   }
   function hubTick() {
     if (HB.busy || document.hidden) return;
-    var h = hubMe(), now = Date.now(), p;
-    if (h.st !== 'ok') {
-      var wait = h.st === 'pending' ? 3 * 60000 : h.st === 'blocked' ? 30 * 60000 : 10 * 60000;
-      if (!HB.force && now - (h.chk || 0) < wait) return;
+    var h = hubMe(), now = Date.now(), since = now - (h.chk || 0), opened = HB.start, lk, p;
+    HB.start = false;
+    if (since < 0) since = 1e15;   // the phone's clock was set back: ask now
+    hubClock(h);
+    lk = lockOf();
+    if (h.st !== 'ok' || lk) {   // locked (or not approved): when the app opens, then every few minutes, and "Check now"
+      var wait = h.st === 'pending' ? (LK.cur ? 2 : 3) * 60000 : h.st === 'blocked' ? 30 * 60000 : 10 * 60000;
+      if (!HB.force && !(opened && lk) && since < wait) return;
       HB.busy = true;
       p = hubSync(h);
     } else {
+      // approved: ask the hub every 3 hours while the app is used, and when it opens if the last time was over an hour ago
+      var need = HB.force || since > 3 * 3600000 || (opened && since > 3600000) || h.repV !== appVer() + '|' + loginName();
       HB.busy = true;
-      p = now - (h.chk || 0) > 6 * 3600000 || h.repV !== appVer() + '|' + loginName() ? hubSync(h) : Promise.resolve('ok');
+      p = need ? hubSync(h) : Promise.resolve('ok');
     }
+    if (LK.cur) showLock();   // the lock screen shows that it is checking
     p.then(function (st) {
-      if (st !== 'ok') return null;
+      if (st !== 'ok' || lockOf() || hubMe().cnt === false) return null;
       var c = hubNext();
       return c ? hubPush(c) : null;
     }).then(done, done);
-    function done() { HB.busy = false; HB.force = false; hubDraw(); }
+    function done() { HB.busy = false; HB.force = false; hubDraw(); lockCheck(); }
   }
   function hubSoon() { setTimeout(hubTick, 1500); }
+
+  /* ---------- the app's lock (build 22, owner 24/12/2026: "i dont want this app to be free i want to set how many days
+     they can use this app") ----------
+     The app's screens open only on a phone the owner approved at the hub, until the end date set there (on the owner's
+     page zod-hub.vercel.app/admin; no date = no end). It counts by the hub's clock (the phone's may be wrong or set
+     back): the hub's time at its last answer (off) and the time seen since then, also while the app runs (hl), kept on
+     the phone, so the lock holds without the internet too. The hub has to be reached once in 7 days; an answer with a
+     server error counts as reached (phones keep working if the hub's storage has a problem). The phone's data (counts,
+     drafts, queues) stays on the phone and is there again when the app opens. SMACC's own pages are not locked: they are
+     SMACC's, with SMACC's logins. The repo is public: this keeps honest users honest, it is not proof against a developer. */
+  var LK = { cur: null, warn: 0 }, LOCK_STALE = 7 * 864e5, perf0 = performance.now();
+  function hubNow(h) { return Math.max(Date.now() + (h.off || 0), h.hl || 0); }
+  function hubClock(h) {   // time seen: never goes back, and grows while the app runs even if the phone's clock was set back
+    var p = performance.now(), d = Math.max(0, p - perf0);
+    perf0 = p;
+    var v = Math.max(h.hl ? h.hl + d : 0, Date.now() + (h.off || 0));
+    if (v !== h.hl) { h.hl = v; hubKeep(h); }
+  }
+  function lockOf() {   // '' = open; else why it is locked: check, none, pending, blocked, expired, stale
+    var h = hubMe(), now = hubNow(h);
+    if (h.st === 'ok') {
+      if (h.exp && now > h.exp) return 'expired';
+      var last = Math.max(h.seenH || 0, h.ok5 || 0);
+      if (!last) { h.seenH = now; hubKeep(h); return ''; }   // approved with build 21: a week from now to reach the hub
+      return now - last > LOCK_STALE ? 'stale' : '';
+    }
+    if (h.st === 'blocked' || h.st === 'expired') return h.st;   // stopped or past its end date: always
+    // not approved (yet): locked only when the owner's switch says a phone must be approved first (ap). Until the hub has
+    // answered once with that switch (a new phone, or a phone from build 21): checking.
+    if (typeof h.ap !== 'boolean') return h.chk ? 'none' : 'check';
+    if (!h.ap) return '';
+    if (h.st === 'pending') return 'pending';
+    return h.chk ? 'none' : 'check';
+  }
+  function daysLeft(h) { return Math.max(0, Math.ceil((h.exp - hubNow(h)) / 864e5)); }
+  function leftTxt(n) {
+    if (S.lang !== 'ar') return n === 1 ? '1 day left' : n + ' days left';
+    return n <= 1 ? 'باقي يوم واحد' : n === 2 ? 'باقي يومان' : 'باقي ' + n + (n <= 10 ? ' أيام' : ' يوماً');
+  }
+  function subTxt(h) {   // the subscription line in Settings
+    if (h.st !== 'ok') return '';
+    if (!h.exp) return L('الاشتراك: بدون تاريخ انتهاء', 'Subscription: no end date');
+    return L('الاشتراك: حتى ', 'Subscription: until ') + dmy(new Date(h.exp)) + ' (' + leftTxt(daysLeft(h)) + ')';
+  }
+  function showLock() {
+    gen++;
+    closeSheet();
+    document.body.classList.add('login');
+    setBar('ZOD SMACC', false);
+    view.textContent = '';
+    var h = hubMe(), s = LK.cur || lockOf() || 'check', busy = HB.busy;
+    if (busy && s === 'none') s = 'check';   // asking the hub right now
+    var T = {
+      check: [L('جارٍ التحقق من اشتراك هذا الجوال…', 'Checking this phone\'s subscription…'), ''],
+      none: [L('يحتاج التطبيق اتصالاً بالإنترنت للتحقق من اشتراك هذا الجوال.', 'The app needs the internet to check this phone\'s subscription.'),
+        L('اتصل بالإنترنت ثم اضغط «تحقق الآن».', 'Connect to the internet, then tap "Check now".')],
+      pending: [L('هذا الجوال ينتظر موافقة مدير التطبيق.', 'This phone is waiting for the app manager\'s approval.'),
+        L('أعطِ المدير رقم هذا الجوال أدناه. يفتح التطبيق وحده بعد الموافقة.', 'Give the manager this phone\'s number below. The app opens by itself once approved.')],
+      blocked: [L('أوقف مدير التطبيق هذا الجوال.', 'The app manager stopped this phone.'), L('تواصل مع المدير.', 'Contact the manager.')],
+      expired: [L('انتهى اشتراك التطبيق على هذا الجوال', 'The app\'s subscription on this phone has ended') + (h.exp ? ' (' + dmy(new Date(h.exp)) + ')' : '.'),
+        L('للتجديد تواصل مع مدير التطبيق، ثم اضغط «تحقق الآن».', 'To renew, contact the app manager, then tap "Check now".')],
+      stale: [L('لم يتصل التطبيق بالمكتب منذ أكثر من 7 أيام.', 'The app has not reached the office for more than 7 days.'),
+        L('اتصل بالإنترنت ثم اضغط «تحقق الآن».', 'Connect to the internet, then tap "Check now".')]
+    }[s] || ['', ''];
+    var c = add(el('div', 'card signin lock'), el('div', 'brand', 'ZOD SMACC'), el('div', 'lockt', T[0]), T[1] ? el('div', 'muted small', T[1]) : null,
+      add(el('div', 'lockid'), el('div', 'muted small', L('رقم هذا الجوال', 'This phone\'s number')), el('b', null, h.id.slice(0, 6)), el('div', 'muted small', L('جوال ', 'Phone ') + hubModel())));
+    if (busy || s === 'check') c.appendChild(spinner());
+    var b = el('button', 'btn', busy ? L('جارٍ التحقق…', 'Checking…') : L('تحقق الآن', 'Check now'));
+    b.disabled = busy;
+    b.addEventListener('click', function () { HB.force = true; hubTick(); });
+    add(c, b, el('div', 'muted small lockkeep', L('بياناتك على هذا الجوال محفوظة (الجرد والمسودات)، وتعود عند فتح التطبيق.', 'Your data on this phone (counts, drafts) is kept and comes back when the app opens.')));
+    add(view, c);
+  }
+  function lockCheck() {   // after each talk with the hub: lock or open the app when its state changed
+    var s = lockOf();
+    if (s === LK.cur) {
+      if (s) { showLock(); return; }
+      if (JSON.stringify(featOff()) === LK.fsig || (mk && mk.F && mk.F.saving)) return;
+      var r = route();   // the owner changed this phone's parts: a closed screen goes home, the menus are drawn again
+      if (!routeOk(r) || r[0] === 'home' || r[0] === 'settings' || !r[0]) render(); else { LK.fsig = JSON.stringify(featOff()); drawTabs(r.join('/')); }
+      return;
+    }
+    if (mk && mk.F && mk.F.saving) return;   // never in the middle of a save in SMACC: the next minute
+    render();
+  }
+  function hubWarn() {   // 3 days or less left: say so (once in 12 hours)
+    var h = hubMe();
+    if (h.st !== 'ok' || !h.exp || Date.now() - LK.warn < 12 * 3600000) return;
+    var n = daysLeft(h);
+    if (n > 3) return;
+    LK.warn = Date.now();
+    setTimeout(function () {
+      toast(L('ينتهي اشتراك التطبيق على هذا الجوال في ', 'The app\'s subscription on this phone ends on ') + dmy(new Date(h.exp)) + ' (' + leftTxt(n) + L('). للتجديد تواصل مع مدير التطبيق.', '). To renew, contact the app manager.'), 8000);
+    }, 700);
+  }
+
   function hubText(c) {   // the office line of a count
     var h = hubMe();
     if (h.st === 'pending') return [L('المكتب: هذا الجوال ينتظر موافقة المدير في لوحة التحكم. يصل العدّ كله بعد الموافقة.', 'Office: this phone waits for the owner\'s approval in the control page. The whole count goes there after it.'), 'warn'];
     if (h.st === 'blocked') return [L('المكتب: أوقف المدير هذا الجوال، فلا يُرسل العدّ. أرسل ملف Excel.', 'Office: the owner stopped this phone, the count is not sent. Send the Excel file.'), 'bad'];
     if (h.st !== 'ok') return [L('المكتب: غير متصل بعد (يحتاج إنترنت).', 'Office: not connected yet (needs the internet).'), ''];
+    if (h.cnt === false) return c ? ['', ''] : [L('متصل · هذا الجوال لا يرسل الجرد إلى المكتب', 'Connected · this phone does not send counts to the office'), 'ok'];
     if (!c) return [L('المكتب: متصل', 'Office: connected') + (h.name ? ' · ' + h.name : ''), 'ok'];
     if (!c.hubT) return [L('المكتب: يُرسل خلال دقيقة.', 'Office: sent within a minute.'), ''];
     var all = (c.hubAt || 0) >= (c.at || 0) && c.hubIx === hubIxOf(c);
@@ -5001,18 +5161,24 @@
     paintHub(e);
     return e;
   }
-  function paintHub(e) { var t = hubText(e.__c); e.textContent = t[0]; e.className = 'small hubline ' + (t[1] ? 'hub-' + t[1] : 'muted'); }
+  function paintHub(e) { var t = hubText(e.__c); e.textContent = t[0]; e.hidden = !t[0]; e.className = 'small hubline ' + (t[1] ? 'hub-' + t[1] : 'muted'); }
   function hubDraw() { HB.els = HB.els.filter(function (x) { return x.isConnected; }); HB.els.forEach(paintHub); }
   function hubCard() {
     var card = el('div', 'card'), h = hubMe(), go2 = el('button', 'pill', L('اتصال الآن', 'Connect now'));
     card.appendChild(add(el('div', 'set'), add(el('div', 'grow'), hubLine(null), el('div', 'muted small', L('رقم هذا الجوال في لوحة التحكم: ', 'This phone in the control page: ') + h.id.slice(0, 6) + ' · ' + L('جوال ', 'Phone ') + hubModel())), go2));
-    card.appendChild(el('div', 'muted small', L('يصل كل جرد على هذا الجوال إلى المكتب تلقائياً (ما عُدّ ووقته فقط). يوافق المدير على الجوال مرة واحدة من لوحة التحكم في إضافة ZOD.', 'Every count on this phone goes to the office by itself (only what was counted and when). The owner approves the phone once in the ZOD add-on\'s control page.')));
+    var sub = subTxt(h), off = Object.keys(FEAT_AR).filter(function (k) { return !feat(k); });
+    if (sub) card.appendChild(el('div', 'small', sub));
+    if (off.length) card.appendChild(el('div', 'small hub-warn', L('أغلق المدير على هذا الجوال: ', 'Closed on this phone by the manager: ') + off.map(function (k) { return L(FEAT_AR[k][0], FEAT_AR[k][1]); }).join(L('، ', ', '))));
+    card.appendChild(el('div', 'muted small', h.cnt === false
+      ? L('يوافق مدير التطبيق على الجوال ويحدد مدة استخدامه.', 'The app manager approves the phone and sets how long it may be used.')
+      : L('يصل كل جرد على هذا الجوال إلى المكتب تلقائياً (ما عُدّ ووقته فقط). يوافق المدير على الجوال ويحدد مدة استخدامه من لوحة التحكم في إضافة ZOD أو صفحة الإدارة.', 'Every count on this phone goes to the office by itself (only what was counted and when). The owner approves the phone and sets how long it may be used, in the ZOD add-on\'s control page or the admin page.')));
     go2.addEventListener('click', function () { HB.force = true; go2.disabled = true; hubTick(); setTimeout(function () { go2.disabled = false; }, 4000); toast(L('جارٍ الاتصال بالمكتب…', 'Connecting to the office…')); });
     return card;
   }
+  HB.start = true;   // the app opened: ask the hub if the last time was over an hour ago
   setInterval(hubTick, 60000);
-  setTimeout(hubTick, 8000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(hubTick, 3000); });
+  setTimeout(hubTick, lockOf() ? 300 : 8000);   // locked (or not known yet): at once
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { HB.start = true; setTimeout(hubTick, LK.cur ? 300 : 3000); } });
 
   /* keep the SMACC login alive while the app is on screen */
   var lastPing = Date.now();

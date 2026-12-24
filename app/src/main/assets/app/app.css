@@ -206,3 +206,11 @@ html { touch-action: manipulation; }   /* no wait for a double tap */
 .hub-ok { color: var(--ok); }
 .hub-warn { color: var(--warn); }
 .hub-bad { color: var(--bad); }
+/* build 22: the lock screen */
+.lock { text-align: center; }
+.lock .lockt { font-size: 1.12em; font-weight: 600; margin: 16px 0 8px; line-height: 1.5; }
+.lock .lockid { margin: 18px auto 14px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; max-width: 260px; }
+.lock .lockid b { display: block; font-size: 1.8em; letter-spacing: .12em; direction: ltr; margin: 4px 0; }
+.lock .spin { margin: 10px auto; }
+.lock .btn { width: 100%; margin-top: 8px; }
+.lock .lockkeep { margin-top: 14px; }

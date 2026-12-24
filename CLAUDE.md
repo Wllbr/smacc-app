@@ -365,6 +365,59 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
   - Tested on the stand-in with the hub's own code on a fake Blob store (join, wait, approve, send, wait 5 min, finish, block) and
     the build 20 counting test again; the live hub answered CORS and the phone calls 24/12. **Not on a real phone yet.**
 
+- Build 22 / iPhone 1.0.5 (2026-12-24, owner: "i dont want this app to be free i want to set how many days they can use this app i can
+  see who use it device name ip address and get the tracking"; then "we need full control over our app … what each user has"):
+  **the app locks itself** when the hub says so, and the owner can close parts of the app per phone. Released 24/12/2026 (owner away,
+  gave full approval; the GitHub Actions build is started by the parent session).
+  - The owner manages phones on the web page `https://zod-hub.vercel.app/admin` (own password, set through a one-time link from the
+    add-on's control page «🌐 رابط صفحة الإدارة»; source `zod-hub/admin.*`) or in the add-on's control page: approve with days
+    (7/30/90/180/365/no end), +30 days / +3 months / +1 year, a last day, stop/start, "send counts to the office" on/off, name and
+    note, history (IP, approximate city from Vercel's headers, SMACC login, app version, counts started/finished).
+  - **Approval switch** (`ap`, the dashboard's general settings; every `sync` answer carries it, kept in `zodapp|hub` as `h.ap`; a hub
+    without it = false). Owner's default **off**: a phone not approved yet works as in build 21 (open, its counts wait for approval).
+    On: a phone not approved (pending / not registered) is locked until approved. Stopped and past its end date always lock. Until the
+    first answer with the switch (a new phone, or a phone from build 21) the app shows "checking" and asks at once; off = it opens.
+    The 7-day "connect" lock is for approved phones only (a pending phone is locked anyway when the switch is on).
+  - **Parts per phone** (`f` in every `sync` answer, pending too; `h.f` = only the parts turned off, e.g. `{ cost: false, inv: false }`;
+    keys fixed in the hub and the dashboard): si فواتير المبيعات, sr مرتجعات المبيعات, sq عروض الأسعار, pi فواتير المشتريات, pr مرتجعات
+    المشتريات, st تحويلات المخزون, inv الجرد, adj التسويات وأول المدة, items الأصناف والأسعار, cost التكلفة والربح, cust العملاء, rep
+    التقارير, pic صور الأصناف, bc ربط الباركود. In app.js: `feat(k)`, `featOff()` (parsed again only when `zodapp|hub` changed), `can(page)`
+    = the part (`PAGE_F`: SMACC pages → keys) and then SMACC's rights; `routeOk(route)` in `render()`: a closed screen (also a link to it,
+    e.g. `#/new/si`, `#/inv/c/<id>`, `#/doc/si/<no>`) goes home with «أغلق المدير هذا القسم على هذا الجوال»; `lockCheck()` redraws when
+    the parts change (closed screen → home, home/settings drawn again, tabs redrawn). Hidden: home tiles, bottom tabs (items,
+    customers; the documents tab goes to the first list allowed), "new invoice for this customer", "make a return", quotation →
+    invoice (needs sq and si), cost and profit everywhere (`costOk()` = Settings "Show cost" and the part; the setting is hidden when
+    cost is closed), the item card's cost, picture buttons (`picBox`), barcode box and linking from a scan (`barcodeBox`, `linkTop`,
+    unknown scans in the items and count screens). Settings → «المكتب» says which parts are closed.
+  - `lockOf()` (app.js, hub section): '' = open; else check / none / pending / blocked / expired / stale. `render()` and `showLogin()`
+    show `showLock()` first (body.login, so no background SMACC work). The phone's number on the lock screen = the first 6 of its hub id
+    (the admin page shows the same «رقم»). Data on the phone is kept.
+  - Clock: `zodapp|hub` keeps `off` (hub time − phone time at the last answer), `hl` (time seen, never goes back, grows with
+    `performance.now()` while the app runs: `hubClock`), `seenH` (hub time of the last good answer), `ok5` (last 5xx answer = hub there but
+    its storage failing: counts as reached), `exp` (0 = no end), `cnt`. Expiry uses `hubNow = max(Date.now() + off, hl)`, so a phone
+    set to a wrong time or set back while offline stays locked; online, the hub's clock decides.
+  - Checks: when the app opens while locked (at once), pending every 2 min on the lock screen, blocked 30 min, otherwise 10 min;
+    approved every 3 h while used and on open if over 1 h; "Check now" on the lock screen and "Connect now" in Settings force one.
+    The hub must be reached once in 7 days (`LOCK_STALE`). A phone approved with build 21 (no `seenH`) gets a week from the first start.
+  - `cnt === false` (owner unticked "send counts"): no `cntput` from the phone, no office line on count screens; the hub also refuses
+    (409 `nocnt`, also for build 21 phones). For phones of people outside the company: their counts never reach the owner.
+  - 3 days or less left: a toast once per 12 h; Settings shows «الاشتراك: حتى … (باقي …)».
+  - Not locked: SMACC's own web pages (SMACC's logins). The repo is public, so a developer could remove the lock; it is for honest users.
+  - Tested on the stand-in with the hub's real code (`b23/lock.js` in the session scratchpad, 38 checks, 24/12: the 23 below plus: new
+    phone locked until the hub answers, switch off → waiting phone open with 16 tiles, switch on → locks at its next check, stopped
+    phone locked with the switch off, a build 21 waiting phone checks first and then opens; parts: count closed while its screen is
+    open → home + message, no count tile, `#/inv` → home, no cost in the item window, Settings line and no "Show cost", opened again →
+    tile and cost back without a reload, sales invoices + customers + items closed → no tiles or tabs, `#/new/si` → home, pictures +
+    barcodes closed → no photo buttons or barcode box). The build 21 count flow (`b23/f21/flow.js`) ran on the build 22 app: join,
+    open while waiting, approve, count sent, finish, blocked. Earlier (`b22/lock.js`, 23 checks: new phone locked → pending →
+    approved for 2 days opens by itself + warning, Settings line, no counts when off + hub 409, blocked/unblocked, offline with the clock
+    +3 days and then −10 days stays locked, online with a wrong clock opens, expired at the hub shows the date, +30 days, no end date +
+    8 days without the hub = stale, a 5xx hub answer keeps it open, build 21 → 22 never locked, removed → asks again, English).
+    **Not on a real phone yet**, not against the deployed hub (the parent deploys it), and the dashboard page that sets `ap` / `f` was
+    not used by this test (the hub's `wcfg` / `set` ops were called directly). Not covered by the parts: SMACC's own web pages, and a
+    screen of a closed part already open stays until the next talk with the hub (every 3 h while used, at once on "Connect now").
+    The owner's own phone locks too when the switch is on, until approved (give it «بدون حد»).
+
 ## iPhone version (free, in Safari; first built 2026-12-10, version 1.0.0)
 The owner asked for iPhones without Apple's $99 a year. `iphone/` holds the same screens as one user script for
 Safari's free "Userscripts" add-on. **Never run on a real iPhone or the real SMACC yet**: tested in Chromium at
