@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZOD SMACC
 // @namespace    https://github.com/Wllbr/smacc-app
-// @version      1.0.3
+// @version      1.0.4
 // @description  ZOD SMACC app for iPhone: open https://sa5.smacc.com/zod-app/
 // @match        https://*.smacc.com/*
 // @run-at       document-start
@@ -625,11 +625,11 @@ function zodShell(ZOD) {
 }
 
 zodShell({
-  version: "1.0.3",
+  version: "1.0.4",
   scan: ZodScan,
   head: "\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover\">\n<title>ZOD SMACC<\/title>\n<meta name=\"theme-color\" content=\"#1565c0\"><meta name=\"format-detection\" content=\"telephone=no\">",
   body: "\n<div id=\"app\">\n  <header id=\"bar\"><button id=\"back\" aria-label=\"back\"><\/button><h1 id=\"title\"><\/h1><button id=\"act\"><\/button><\/header>\n  <main id=\"view\"><\/main>\n  <nav id=\"tabs\"><\/nav>\n<\/div>\n<div id=\"sheet-bg\"><\/div>\n<section id=\"sheet\"><div id=\"sheet-grip\"><\/div><div id=\"sheet-body\"><\/div><\/section>\n<div id=\"toast\"><\/div>\n",
-  css: ":root {\n  --acc: #1565c0; --acc-soft: #e3eefb; --on-acc: #fff;\n  --bg: #f3f5f8; --card: #fff; --text: #17212b; --muted: #6b7885; --line: #e3e8ee;\n  --ok: #1b7f3b; --bad: #c62828; --warn: #b26a00;\n  --fs: 15px;\n}\nhtml.dark {\n  --bg: #0f1418; --card: #1a2229; --text: #e8eef3; --muted: #93a1ad; --line: #2a343d; --acc-soft: #1d2f45;\n  --ok: #5fd08a; --bad: #ff8a80; --warn: #ffc56b;\n}\n* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }\nhtml, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);\n  font: var(--fs)/1.45 system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans Arabic\", sans-serif; overscroll-behavior: none; }\nbutton, input, select, textarea { font: inherit; color: inherit; }\nbutton { border: 0; background: none; padding: 0; cursor: pointer; }\nbdi, .num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }\n\n#app { display: flex; flex-direction: column; height: 100%; }\n#bar { display: flex; align-items: center; gap: 4px; height: 54px; padding: 0 8px; background: var(--acc); color: var(--on-acc); flex: none; }\n#bar h1 { flex: 1; margin: 0; padding: 0 8px; font-size: 1.15em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n#bar button { width: 42px; height: 42px; border-radius: 50%; color: inherit; display: flex; align-items: center; justify-content: center; }\n#bar button:active { background: rgba(255,255,255,.18); }\n#bar button:empty { visibility: hidden; }\n#bar svg, #tabs svg, .tile svg { width: 24px; height: 24px; fill: currentColor; }\nhtml[dir=rtl] #back svg { transform: scaleX(-1); }\n\n#view { flex: 1; overflow-y: auto; padding: 12px 12px 24px; -webkit-overflow-scrolling: touch; }\n#tabs { display: flex; flex: none; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }\n#tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 6px; color: var(--muted); font-size: .74em; }\n#tabs button.on { color: var(--acc); font-weight: 600; }\n#tabs button.on svg { background: var(--acc-soft); border-radius: 14px; padding: 3px 16px; width: 56px; height: 30px; }\n#tabs svg { height: 30px; padding: 3px 0; }\n\n.card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }\n.card:active.tap { background: var(--acc-soft); }\nh2 { font-size: .86em; color: var(--muted); font-weight: 600; margin: 16px 4px 8px; }\n.muted { color: var(--muted); }\n.small { font-size: .86em; }\n.row { display: flex; align-items: center; gap: 10px; }\n.grow { flex: 1; min-width: 0; }\n.clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.amt { font-weight: 700; font-size: 1.05em; white-space: nowrap; }\n.pill { display: inline-block; padding: 1px 9px; border-radius: 20px; background: var(--acc-soft); color: var(--acc); font-size: .8em; font-weight: 600; }\n.pill.ok { background: rgba(27,127,59,.13); color: var(--ok); }\n.pill.zero { background: var(--line); color: var(--muted); }\n.pill.bad { background: rgba(198,40,40,.13); color: var(--bad); }\n\n.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }\n.stat { background: var(--card); border-radius: 14px; padding: 12px 14px; }\n.stat b { display: block; font-size: 1.3em; margin-top: 2px; }\n.stat.big { grid-column: 1 / -1; background: var(--acc); color: var(--on-acc); }\n.stat.big .muted { color: rgba(255,255,255,.8); }\n.stat.big b { font-size: 1.7em; }\n\n.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }\n.tile { background: var(--card); border-radius: 14px; padding: 14px 6px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: .86em; min-height: 92px; }\n.tile:active { background: var(--acc-soft); }\n.tile i { width: 44px; height: 44px; border-radius: 13px; background: var(--acc-soft); color: var(--acc); display: flex; align-items: center; justify-content: center; }\n.tile.main { grid-column: 1 / -1; flex-direction: row; justify-content: center; min-height: 0; padding: 14px; background: var(--acc); color: var(--on-acc); font-size: 1.05em; font-weight: 600; }\n.tile.main i { background: rgba(255,255,255,.2); color: #fff; width: 36px; height: 36px; }\n\n.search { position: sticky; top: -12px; z-index: 2; margin: -12px -12px 10px; padding: 10px 12px; background: var(--bg); }\n.search input { width: 100%; height: 46px; border-radius: 23px; border: 1px solid var(--line); background: var(--card); padding: 0 18px; outline: none; font-size: 16px; }\n.search input:focus { border-color: var(--acc); }\n.chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -12px 10px; padding: 0 12px; scrollbar-width: none; }\n.chips::-webkit-scrollbar { display: none; }\n.chip { flex: none; padding: 7px 14px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); font-size: .9em; white-space: nowrap; }\n.chip.on { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 600; }\n\n.btn { display: block; width: 100%; padding: 13px; border-radius: 12px; background: var(--acc); color: var(--on-acc); font-weight: 600; text-align: center; margin-top: 10px; }\n.btn.ghost { background: var(--acc-soft); color: var(--acc); }\n.btn:active { opacity: .8; }\n.center { text-align: center; padding: 34px 16px; color: var(--muted); }\n.spin { width: 28px; height: 28px; margin: 26px auto; border: 3px solid var(--line); border-top-color: var(--acc); border-radius: 50%; animation: sp .8s linear infinite; }\n@keyframes sp { to { transform: rotate(360deg); } }\n\n.kv { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); }\n.kv:last-child { border-bottom: 0; }\n.kv span:first-child { color: var(--muted); flex: none; }\n.kv span:last-child { text-align: end; font-weight: 500; word-break: break-word; }\n.kv a { color: var(--acc); text-decoration: none; }\n\n.bars { display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 8px; }\n.bars div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; min-width: 0; }\n.bars u { display: block; width: 100%; max-width: 34px; background: var(--acc); border-radius: 5px 5px 0 0; min-height: 2px; }\n.bars span { font-size: .66em; color: var(--muted); white-space: nowrap; }\n\n.set { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); }\n.set:last-child { border-bottom: 0; }\n.set select { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 7px 10px; max-width: 55%; }\n.sw { position: relative; width: 48px; height: 28px; border-radius: 14px; background: var(--line); flex: none; transition: background .15s; }\n.sw::after { content: \"\"; position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }\n.sw.on { background: var(--acc); }\nhtml[dir=rtl] .sw.on::after { transform: translateX(-20px); }\nhtml[dir=ltr] .sw.on::after { transform: translateX(20px); }\n.dots { display: flex; gap: 10px; }\n.dots button { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; }\n.dots button.on { border-color: var(--text); }\n\n#sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }\n#sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88%; background: var(--bg); border-radius: 20px 20px 0 0; transform: translateY(105%); transition: transform .22s ease-out; z-index: 11; display: flex; flex-direction: column; }\n#sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 9px auto 3px; flex: none; }\n#sheet-body { overflow-y: auto; padding: 8px 14px calc(18px + env(safe-area-inset-bottom)); }\nbody.sheet #sheet-bg { opacity: 1; pointer-events: auto; }\nbody.sheet #sheet { transform: none; }\n#sheet h3 { margin: 6px 2px 10px; font-size: 1.15em; }\n\n#toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: #263238; color: #fff; padding: 9px 16px; border-radius: 10px; font-size: .9em; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; max-width: 90%; text-align: center; }\n#toast.on { opacity: 1; }\n\n/* one document: item lines */\n.lines .line { padding: 10px 0; border-bottom: 1px solid var(--line); }\n.lines .line:first-child { padding-top: 0; }\n.lines .line:last-child { border-bottom: 0; padding-bottom: 0; }\n.lines .line > .row:first-child .grow { font-weight: 500; }\n.lines .line .muted { margin-top: 2px; }\n\n/* sign in */\nbody.login #tabs { display: none; }\n.signin { max-width: 440px; margin: 18px auto 0; padding: 22px 18px 18px; }\n.signin .brand { font-size: 1.5em; font-weight: 700; color: var(--acc); text-align: center; }\n.signin > .muted { text-align: center; margin-bottom: 8px; }\n.signin label { display: block; margin: 14px 2px 6px; font-size: .9em; color: var(--muted); }\n.signin input { width: 100%; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 0 14px; outline: none; font-size: 16px; }\n.signin input:focus { border-color: var(--acc); }\n.signin .pw { position: relative; }\n.signin .pw input { padding-right: 70px; }\n.signin .eye { position: absolute; top: 0; bottom: 0; right: 6px; padding: 0 10px; color: var(--acc); font-size: .9em; font-weight: 600; }\n.signin .err { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(198,40,40,.1); color: var(--bad); font-size: .92em; }\n.signin .set { border-bottom: 0; margin-top: 6px; }\n.signin + .btn { max-width: 440px; margin-left: auto; margin-right: auto; }\n\n/* making a document */\n.kv.tap { cursor: pointer; align-items: center; }\n.kv.tap:active { background: var(--acc-soft); }\n.kv.tap > span:last-child { color: var(--acc); }\n.kv.tap > span:last-child .muted { color: var(--muted); font-weight: 400; }\n.fld { display: block; padding: 10px 0 4px; }\n.fld > span { display: block; margin: 0 2px 6px; font-size: .9em; color: var(--muted); }\n.fld input, .fld select, .fld textarea { width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 10px 14px; outline: none; font-size: 16px; }\n.fld textarea { min-height: 70px; resize: vertical; }\n.fld input:focus, .fld select:focus, .fld textarea:focus { border-color: var(--acc); }\n.sinput { width: 100%; height: 46px; border-radius: 23px; border: 1px solid var(--line); background: var(--card); padding: 0 18px; outline: none; font-size: 16px; margin-bottom: 10px; }\n.sinput:focus { border-color: var(--acc); }\n.step { display: flex; align-items: center; gap: 2px; flex: none; direction: ltr; }\n.step button { width: 34px; height: 34px; border-radius: 50%; background: var(--acc-soft); color: var(--acc); font-size: 1.25em; font-weight: 700; line-height: 1; }\n.step button:disabled { opacity: .35; }\n.step b { min-width: 36px; text-align: center; }\n.note { margin: 10px 0; padding: 10px 12px; border-radius: 10px; font-size: .92em; white-space: pre-line; }\n.note.bad { background: rgba(198,40,40,.1); color: var(--bad); }\n.note.warn { background: rgba(178,106,0,.12); color: var(--warn); }\n.note.ok { background: rgba(27,127,59,.12); color: var(--ok); }\n.lines .line.err > .row:first-child .grow { color: var(--bad); }\n.lines .line .pill { margin-top: 4px; }\n.row2 { display: flex; gap: 10px; }\n.row2 .btn { flex: 1; }\n.btn:disabled { cursor: default; }\n.done-mark { width: 64px; height: 64px; margin: 10px auto 4px; border-radius: 50%; background: rgba(27,127,59,.14); color: var(--ok); font-size: 36px; font-weight: 700; display: flex; align-items: center; justify-content: center; }\n.center-t { text-align: center; }\n#sheet h3.center-t { margin-bottom: 4px; }\n.link { color: var(--acc); cursor: pointer; }\n\n/* customers, cost, counting */\n.cmeta { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 3px; }\n.cmeta .hit { color: var(--acc); font-weight: 600; }\n.row.wrap { flex-wrap: wrap; row-gap: 2px; }\n.cost { margin-inline-start: 4px; }\n.cost.bad { color: var(--bad); font-weight: 600; }\n.okc { color: var(--ok); font-weight: 600; }\n.badc { color: var(--bad); font-weight: 600; }\n.fixed { font-weight: 600; text-align: end; }\n.fixed .muted { font-weight: 400; }\n.pre { white-space: pre-line; }\n.search.row { display: flex; gap: 8px; align-items: center; }\n.search.row input { flex: 1; min-width: 0; }\n.scan { width: 46px; height: 46px; border-radius: 50%; background: var(--acc); color: var(--on-acc); flex: none; display: flex; align-items: center; justify-content: center; }\n.scan svg { width: 24px; height: 24px; fill: currentColor; }\n.row > .sinput { margin-bottom: 10px; }\n.row > .scan { margin-bottom: 10px; }\n.row2 .btn.ghost, .row2 .btn { margin-top: 10px; }\n.lines .line.tap { cursor: pointer; }\n.lines .line.tap:active { background: var(--acc-soft); }\n/* barcode linking (count) */\n.bcrow { display: flex; gap: 8px; align-items: center; margin: 6px 0; }\n.bcrow input { flex: 1; min-width: 0; height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; padding: 0 12px; font-size: 16px; outline: none; }\n.bcrow input:focus { border-color: var(--acc); }\n.bcrow .chip { height: 46px; }\n/* build 12: smoother taps and scrolling */\nhtml { touch-action: manipulation; }   /* no wait for a double tap */\n#view, #sheet-body { overscroll-behavior: contain; }\n#view .card.tap, .lines .line.tap { content-visibility: auto; contain-intrinsic-size: auto 76px; }   /* long lists: rows off screen are not drawn */\n.btn.wait { opacity: .65; }\n.linkish { display: block; padding: 6px 0 0; background: none; border: 0; color: var(--acc); text-decoration: underline; text-align: start; font-size: .88em; }\n.bchave { margin-top: 8px; line-height: 1.8; }\n#sheet h4 { margin: 16px 2px 4px; font-size: 1em; }\n/* build 14: the item's picture (SMACC's item card picture) */\n.picbox { text-align: center; }\n.picbox .itempic { display: block; margin: 0 auto 6px; max-width: 100%; max-height: 180px; object-fit: contain; border-radius: 8px; background: #fff; }\n.picbox .row { text-align: start; margin-top: 6px; }\n.nthumb { width: 38px; height: 38px; object-fit: cover; border-radius: 6px; margin-inline-end: 8px; flex: none; background: #fff; }\n/* the \"not counted yet\" list: sections wrap, a small button on each row */\n.chips.wrapc { flex-wrap: wrap; overflow-x: visible; max-height: 168px; overflow-y: auto; }\n.nobtn { flex: none; min-height: 34px; padding: 6px 12px; font-size: .85em; }\n.lines .line .nobtn { margin-top: 0; }\n\n/* ---------- iPhone (Safari) ---------- */\nhtml.ios { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }\nhtml.ios, html.ios body { height: 100%; overflow: hidden; }\nhtml.ios body { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100%; }\nhtml.ios #app { height: calc(100% - var(--kb, 0px)); }\nhtml.ios #bar { height: calc(54px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }\nhtml.ios.kb #tabs { display: none; }\nhtml.ios #sheet { bottom: var(--kb, 0px); max-height: calc((100% - var(--kb, 0px)) * .9); }\nhtml.ios #toast { bottom: calc(84px + var(--kb, 0px)); }\nhtml.ios button, html.ios .tap { touch-action: manipulation; -webkit-touch-callout: none; }\n\n.zscan { position: fixed; inset: 0; z-index: 50; background: #000; overflow: hidden; color: #fff; font: 600 16px/1.4 -apple-system, system-ui, sans-serif; }\n.zscan-v { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }\n.zscan-f { position: absolute; left: 7%; right: 7%; top: 50%; height: 34%; transform: translateY(-50%); border: 3px solid rgba(255,255,255,.9); border-radius: 18px; box-shadow: 0 0 0 2000px rgba(0,0,0,.45); }\n.zscan-f::after { content: ''; position: absolute; left: 5%; right: 5%; top: 50%; height: 2px; background: #ff5252; }\n.zscan-f.ok { border-color: #69f0ae; }\n.zscan-m { position: absolute; left: 20px; right: 20px; top: calc(24px + env(safe-area-inset-top)); text-align: center; text-shadow: 0 1px 3px #000; }\n.zscan-m.bad { background: #b71c1c; border-radius: 12px; padding: 12px; text-shadow: none; z-index: 1; }\n.zscan-b { position: absolute; left: 16px; right: 16px; bottom: calc(22px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }\n.zscan-b button { flex: 1; min-height: 50px; border: 0; border-radius: 14px; background: rgba(255,255,255,.22); color: #fff; font: inherit; }\n.zscan-b button.on { background: #ffd54f; color: #222; }\n.zscan-b .zscan-x { background: #fff; color: #b71c1c; }\n",
+  css: ":root {\n  --acc: #1565c0; --acc-soft: #e3eefb; --on-acc: #fff;\n  --bg: #f3f5f8; --card: #fff; --text: #17212b; --muted: #6b7885; --line: #e3e8ee;\n  --ok: #1b7f3b; --bad: #c62828; --warn: #b26a00;\n  --fs: 15px;\n}\nhtml.dark {\n  --bg: #0f1418; --card: #1a2229; --text: #e8eef3; --muted: #93a1ad; --line: #2a343d; --acc-soft: #1d2f45;\n  --ok: #5fd08a; --bad: #ff8a80; --warn: #ffc56b;\n}\n* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }\nhtml, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);\n  font: var(--fs)/1.45 system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans Arabic\", sans-serif; overscroll-behavior: none; }\nbutton, input, select, textarea { font: inherit; color: inherit; }\nbutton { border: 0; background: none; padding: 0; cursor: pointer; }\nbdi, .num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }\n\n#app { display: flex; flex-direction: column; height: 100%; }\n#bar { display: flex; align-items: center; gap: 4px; height: 54px; padding: 0 8px; background: var(--acc); color: var(--on-acc); flex: none; }\n#bar h1 { flex: 1; margin: 0; padding: 0 8px; font-size: 1.15em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n#bar button { width: 42px; height: 42px; border-radius: 50%; color: inherit; display: flex; align-items: center; justify-content: center; }\n#bar button:active { background: rgba(255,255,255,.18); }\n#bar button:empty { visibility: hidden; }\n#bar svg, #tabs svg, .tile svg { width: 24px; height: 24px; fill: currentColor; }\nhtml[dir=rtl] #back svg { transform: scaleX(-1); }\n\n#view { flex: 1; overflow-y: auto; padding: 12px 12px 24px; -webkit-overflow-scrolling: touch; }\n#tabs { display: flex; flex: none; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }\n#tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 6px; color: var(--muted); font-size: .74em; }\n#tabs button.on { color: var(--acc); font-weight: 600; }\n#tabs button.on svg { background: var(--acc-soft); border-radius: 14px; padding: 3px 16px; width: 56px; height: 30px; }\n#tabs svg { height: 30px; padding: 3px 0; }\n\n.card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }\n.card:active.tap { background: var(--acc-soft); }\nh2 { font-size: .86em; color: var(--muted); font-weight: 600; margin: 16px 4px 8px; }\n.muted { color: var(--muted); }\n.small { font-size: .86em; }\n.row { display: flex; align-items: center; gap: 10px; }\n.grow { flex: 1; min-width: 0; }\n.clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.amt { font-weight: 700; font-size: 1.05em; white-space: nowrap; }\n.pill { display: inline-block; padding: 1px 9px; border-radius: 20px; background: var(--acc-soft); color: var(--acc); font-size: .8em; font-weight: 600; }\n.pill.ok { background: rgba(27,127,59,.13); color: var(--ok); }\n.pill.zero { background: var(--line); color: var(--muted); }\n.pill.bad { background: rgba(198,40,40,.13); color: var(--bad); }\n\n.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }\n.stat { background: var(--card); border-radius: 14px; padding: 12px 14px; }\n.stat b { display: block; font-size: 1.3em; margin-top: 2px; }\n.stat.big { grid-column: 1 / -1; background: var(--acc); color: var(--on-acc); }\n.stat.big .muted { color: rgba(255,255,255,.8); }\n.stat.big b { font-size: 1.7em; }\n\n.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }\n.tile { background: var(--card); border-radius: 14px; padding: 14px 6px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: .86em; min-height: 92px; }\n.tile:active { background: var(--acc-soft); }\n.tile i { width: 44px; height: 44px; border-radius: 13px; background: var(--acc-soft); color: var(--acc); display: flex; align-items: center; justify-content: center; }\n.tile.main { grid-column: 1 / -1; flex-direction: row; justify-content: center; min-height: 0; padding: 14px; background: var(--acc); color: var(--on-acc); font-size: 1.05em; font-weight: 600; }\n.tile.main i { background: rgba(255,255,255,.2); color: #fff; width: 36px; height: 36px; }\n\n.search { position: sticky; top: -12px; z-index: 2; margin: -12px -12px 10px; padding: 10px 12px; background: var(--bg); }\n.search input { width: 100%; height: 46px; border-radius: 23px; border: 1px solid var(--line); background: var(--card); padding: 0 18px; outline: none; font-size: 16px; }\n.search input:focus { border-color: var(--acc); }\n.chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -12px 10px; padding: 0 12px; scrollbar-width: none; }\n.chips::-webkit-scrollbar { display: none; }\n.chip { flex: none; padding: 7px 14px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); font-size: .9em; white-space: nowrap; }\n.chip.on { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 600; }\n\n.btn { display: block; width: 100%; padding: 13px; border-radius: 12px; background: var(--acc); color: var(--on-acc); font-weight: 600; text-align: center; margin-top: 10px; }\n.btn.ghost { background: var(--acc-soft); color: var(--acc); }\n.btn:active { opacity: .8; }\n.center { text-align: center; padding: 34px 16px; color: var(--muted); }\n.spin { width: 28px; height: 28px; margin: 26px auto; border: 3px solid var(--line); border-top-color: var(--acc); border-radius: 50%; animation: sp .8s linear infinite; }\n@keyframes sp { to { transform: rotate(360deg); } }\n\n.kv { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); }\n.kv:last-child { border-bottom: 0; }\n.kv span:first-child { color: var(--muted); flex: none; }\n.kv span:last-child { text-align: end; font-weight: 500; word-break: break-word; }\n.kv a { color: var(--acc); text-decoration: none; }\n\n.bars { display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 8px; }\n.bars div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; min-width: 0; }\n.bars u { display: block; width: 100%; max-width: 34px; background: var(--acc); border-radius: 5px 5px 0 0; min-height: 2px; }\n.bars span { font-size: .66em; color: var(--muted); white-space: nowrap; }\n\n.set { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); }\n.set:last-child { border-bottom: 0; }\n.set select { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 7px 10px; max-width: 55%; }\n.sw { position: relative; width: 48px; height: 28px; border-radius: 14px; background: var(--line); flex: none; transition: background .15s; }\n.sw::after { content: \"\"; position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }\n.sw.on { background: var(--acc); }\nhtml[dir=rtl] .sw.on::after { transform: translateX(-20px); }\nhtml[dir=ltr] .sw.on::after { transform: translateX(20px); }\n.dots { display: flex; gap: 10px; }\n.dots button { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; }\n.dots button.on { border-color: var(--text); }\n\n#sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }\n#sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88%; background: var(--bg); border-radius: 20px 20px 0 0; transform: translateY(105%); transition: transform .22s ease-out; z-index: 11; display: flex; flex-direction: column; }\n#sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 9px auto 3px; flex: none; }\n#sheet-body { overflow-y: auto; padding: 8px 14px calc(18px + env(safe-area-inset-bottom)); }\nbody.sheet #sheet-bg { opacity: 1; pointer-events: auto; }\nbody.sheet #sheet { transform: none; }\n#sheet h3 { margin: 6px 2px 10px; font-size: 1.15em; }\n\n#toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: #263238; color: #fff; padding: 9px 16px; border-radius: 10px; font-size: .9em; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; max-width: 90%; text-align: center; }\n#toast.on { opacity: 1; }\n\n/* one document: item lines */\n.lines .line { padding: 10px 0; border-bottom: 1px solid var(--line); }\n.lines .line:first-child { padding-top: 0; }\n.lines .line:last-child { border-bottom: 0; padding-bottom: 0; }\n.lines .line > .row:first-child .grow { font-weight: 500; }\n.lines .line .muted { margin-top: 2px; }\n\n/* sign in */\nbody.login #tabs { display: none; }\n.signin { max-width: 440px; margin: 18px auto 0; padding: 22px 18px 18px; }\n.signin .brand { font-size: 1.5em; font-weight: 700; color: var(--acc); text-align: center; }\n.signin > .muted { text-align: center; margin-bottom: 8px; }\n.signin label { display: block; margin: 14px 2px 6px; font-size: .9em; color: var(--muted); }\n.signin input { width: 100%; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 0 14px; outline: none; font-size: 16px; }\n.signin input:focus { border-color: var(--acc); }\n.signin .pw { position: relative; }\n.signin .pw input { padding-right: 70px; }\n.signin .eye { position: absolute; top: 0; bottom: 0; right: 6px; padding: 0 10px; color: var(--acc); font-size: .9em; font-weight: 600; }\n.signin .err { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(198,40,40,.1); color: var(--bad); font-size: .92em; }\n.signin .set { border-bottom: 0; margin-top: 6px; }\n.signin + .btn { max-width: 440px; margin-left: auto; margin-right: auto; }\n\n/* making a document */\n.kv.tap { cursor: pointer; align-items: center; }\n.kv.tap:active { background: var(--acc-soft); }\n.kv.tap > span:last-child { color: var(--acc); }\n.kv.tap > span:last-child .muted { color: var(--muted); font-weight: 400; }\n.fld { display: block; padding: 10px 0 4px; }\n.fld > span { display: block; margin: 0 2px 6px; font-size: .9em; color: var(--muted); }\n.fld input, .fld select, .fld textarea { width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 10px 14px; outline: none; font-size: 16px; }\n.fld textarea { min-height: 70px; resize: vertical; }\n.fld input:focus, .fld select:focus, .fld textarea:focus { border-color: var(--acc); }\n.sinput { width: 100%; height: 46px; border-radius: 23px; border: 1px solid var(--line); background: var(--card); padding: 0 18px; outline: none; font-size: 16px; margin-bottom: 10px; }\n.sinput:focus { border-color: var(--acc); }\n.step { display: flex; align-items: center; gap: 2px; flex: none; direction: ltr; }\n.step button { width: 34px; height: 34px; border-radius: 50%; background: var(--acc-soft); color: var(--acc); font-size: 1.25em; font-weight: 700; line-height: 1; }\n.step button:disabled { opacity: .35; }\n.step b { min-width: 36px; text-align: center; }\n.note { margin: 10px 0; padding: 10px 12px; border-radius: 10px; font-size: .92em; white-space: pre-line; }\n.note.bad { background: rgba(198,40,40,.1); color: var(--bad); }\n.note.warn { background: rgba(178,106,0,.12); color: var(--warn); }\n.note.ok { background: rgba(27,127,59,.12); color: var(--ok); }\n.lines .line.err > .row:first-child .grow { color: var(--bad); }\n.lines .line .pill { margin-top: 4px; }\n.row2 { display: flex; gap: 10px; }\n.row2 .btn { flex: 1; }\n.btn:disabled { cursor: default; }\n.done-mark { width: 64px; height: 64px; margin: 10px auto 4px; border-radius: 50%; background: rgba(27,127,59,.14); color: var(--ok); font-size: 36px; font-weight: 700; display: flex; align-items: center; justify-content: center; }\n.center-t { text-align: center; }\n#sheet h3.center-t { margin-bottom: 4px; }\n.link { color: var(--acc); cursor: pointer; }\n\n/* customers, cost, counting */\n.cmeta { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 3px; }\n.cmeta .hit { color: var(--acc); font-weight: 600; }\n.row.wrap { flex-wrap: wrap; row-gap: 2px; }\n.cost { margin-inline-start: 4px; }\n.cost.bad { color: var(--bad); font-weight: 600; }\n.okc { color: var(--ok); font-weight: 600; }\n.badc { color: var(--bad); font-weight: 600; }\n.fixed { font-weight: 600; text-align: end; }\n.fixed .muted { font-weight: 400; }\n.pre { white-space: pre-line; }\n.search.row { display: flex; gap: 8px; align-items: center; }\n.search.row input { flex: 1; min-width: 0; }\n.scan { width: 46px; height: 46px; border-radius: 50%; background: var(--acc); color: var(--on-acc); flex: none; display: flex; align-items: center; justify-content: center; }\n.scan svg { width: 24px; height: 24px; fill: currentColor; }\n.row > .sinput { margin-bottom: 10px; }\n.row > .scan { margin-bottom: 10px; }\n.row2 .btn.ghost, .row2 .btn { margin-top: 10px; }\n.lines .line.tap { cursor: pointer; }\n.lines .line.tap:active { background: var(--acc-soft); }\n/* barcode linking (count) */\n.bcrow { display: flex; gap: 8px; align-items: center; margin: 6px 0; }\n.bcrow input { flex: 1; min-width: 0; height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; padding: 0 12px; font-size: 16px; outline: none; }\n.bcrow input:focus { border-color: var(--acc); }\n.bcrow .chip { height: 46px; }\n/* build 12: smoother taps and scrolling */\nhtml { touch-action: manipulation; }   /* no wait for a double tap */\n#view, #sheet-body { overscroll-behavior: contain; }\n#view .card.tap, .lines .line.tap { content-visibility: auto; contain-intrinsic-size: auto 76px; }   /* long lists: rows off screen are not drawn */\n.btn.wait { opacity: .65; }\n.linkish { display: block; padding: 6px 0 0; background: none; border: 0; color: var(--acc); text-decoration: underline; text-align: start; font-size: .88em; }\n.bchave { margin-top: 8px; line-height: 1.8; }\n#sheet h4 { margin: 16px 2px 4px; font-size: 1em; }\n/* build 14: the item's picture (SMACC's item card picture) */\n.picbox { text-align: center; }\n.picbox .itempic { display: block; margin: 0 auto 6px; max-width: 100%; max-height: 180px; object-fit: contain; border-radius: 8px; background: #fff; }\n.picbox .row { text-align: start; margin-top: 6px; }\n.nthumb { width: 38px; height: 38px; object-fit: cover; border-radius: 6px; margin-inline-end: 8px; flex: none; background: #fff; }\n/* the \"not counted yet\" list: sections wrap, a small button on each row */\n.chips.wrapc { flex-wrap: wrap; overflow-x: visible; max-height: 168px; overflow-y: auto; }\n.nobtn { flex: none; min-height: 34px; padding: 6px 12px; font-size: .85em; }\n.lines .line .nobtn { margin-top: 0; }\n.hubline { margin-top: 4px; }\n.hub-ok { color: var(--ok); }\n.hub-warn { color: var(--warn); }\n.hub-bad { color: var(--bad); }\n\n/* ---------- iPhone (Safari) ---------- */\nhtml.ios { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }\nhtml.ios, html.ios body { height: 100%; overflow: hidden; }\nhtml.ios body { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100%; }\nhtml.ios #app { height: calc(100% - var(--kb, 0px)); }\nhtml.ios #bar { height: calc(54px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }\nhtml.ios.kb #tabs { display: none; }\nhtml.ios #sheet { bottom: var(--kb, 0px); max-height: calc((100% - var(--kb, 0px)) * .9); }\nhtml.ios #toast { bottom: calc(84px + var(--kb, 0px)); }\nhtml.ios button, html.ios .tap { touch-action: manipulation; -webkit-touch-callout: none; }\n\n.zscan { position: fixed; inset: 0; z-index: 50; background: #000; overflow: hidden; color: #fff; font: 600 16px/1.4 -apple-system, system-ui, sans-serif; }\n.zscan-v { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }\n.zscan-f { position: absolute; left: 7%; right: 7%; top: 50%; height: 34%; transform: translateY(-50%); border: 3px solid rgba(255,255,255,.9); border-radius: 18px; box-shadow: 0 0 0 2000px rgba(0,0,0,.45); }\n.zscan-f::after { content: ''; position: absolute; left: 5%; right: 5%; top: 50%; height: 2px; background: #ff5252; }\n.zscan-f.ok { border-color: #69f0ae; }\n.zscan-m { position: absolute; left: 20px; right: 20px; top: calc(24px + env(safe-area-inset-top)); text-align: center; text-shadow: 0 1px 3px #000; }\n.zscan-m.bad { background: #b71c1c; border-radius: 12px; padding: 12px; text-shadow: none; z-index: 1; }\n.zscan-b { position: absolute; left: 16px; right: 16px; bottom: calc(22px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }\n.zscan-b button { flex: 1; min-height: 50px; border: 0; border-radius: 14px; background: rgba(255,255,255,.22); color: #fff; font: inherit; }\n.zscan-b button.on { background: #ffd54f; color: #222; }\n.zscan-b .zscan-x { background: #fff; color: #b71c1c; }\n",
   run: function () {
 /* ---- app/src/main/assets/app/stock.js ---- */
 /* Generated by tools/build_stock.py from the PC add-on's stock.js (v3.9.1). Do not edit by hand. */
@@ -3524,6 +3524,7 @@ window.ZodForm = (function () {
       if (whSel.value !== (S.wh || '')) whSel.value = '';
     }).catch(function () { /* the list stays "all branches" */ });
 
+    add(view, el('h2', null, L('المكتب', 'The office')), hubCard());
     if (IOS) screenSettingsIos();
     if (APP && !IOS) {
       var acc = el('div', 'card'), has = false, on = false;
@@ -5846,7 +5847,7 @@ window.ZodForm = (function () {
     npMove(c);   // photos of a count started before build 20
     add(view, add(el('div', 'search row'), inp, canScan() ? scanBtn(function (code) { if (code && alive()) scanIn(latin(code).trim(), true); }) : null),
       add(el('div', 'card'), add(el('div', 'row'), el('div', 'grow', c.whName || c.wh), c.blind ? el('span', 'pill zero', L('جرد أعمى', 'Blind')) : null),
-        cntWho(c) ? el('div', 'muted small', L('العادّ: ', 'Counted by: ') + cntWho(c)) : null, sum, bcLine),
+        cntWho(c) ? el('div', 'muted small', L('العادّ: ', 'Counted by: ') + cntWho(c)) : null, sum, hubLine(c), bcLine),
       add(el('div', 'chips'), quick, newChip), leftBtn, pendBox, res, listH, list, more, newsH, newsList,
       add(el('div', 'row2'), btnOf('ghost', c.blind ? L('إنهاء الجرد', 'Finish the count') : L('الفروقات', 'Differences'), function () { go('inv/d/' + id); }), btnOf('ghost', L('تصدير Excel', 'Export (Excel)'), function () { cntFile(c); })));
     /* a line already on the screen is used again when nothing in it changed, and at most 40 items and 12 items not
@@ -6096,7 +6097,8 @@ window.ZodForm = (function () {
     var armed = 0, again = btnOf('ghost', L('متابعة العدّ', 'Continue counting'), function () {
       if (Date.now() - armed > 5000) { armed = Date.now(); again.textContent = L('سيظهر في الملف أن الجرد فُتح مرة أخرى. اضغط للتأكيد', 'The file will say the count was opened again. Tap to confirm'); return; }
       c.done = 0; c.re = (c.re || 0) + 1;
-      if (cntSave(c)) { if (route()[1] === 'c') render(); else location.replace('#/inv/c/' + id); }
+      if (cntSave(c)) {
+        hubSoon(); if (route()[1] === 'c') render(); else location.replace('#/inv/c/' + id); }
     });
     var rows = c.items.slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
     function draw() {
@@ -6109,7 +6111,7 @@ window.ZodForm = (function () {
     }
     draw();
     list.style.display = rows.length ? '' : 'none';
-    add(view, note('ok', L('انتهى هذا الجرد وأُرسل للمكتب: ', 'This count is finished and went to the office: ') + dmy(new Date(c.done)) + ' ' + hm(c.done)), card,
+    add(view, note('ok', L('انتهى هذا الجرد وأُرسل للمكتب: ', 'This count is finished and went to the office: ') + dmy(new Date(c.done)) + ' ' + hm(c.done)), card, hubLine(c),
       btnOf('', L('إرسال الملف مرة أخرى', 'Send the file again'), function () { cntFile(c, true); }), again,
       el('h2', null, L('المعدود', 'Counted') + ' (' + rows.length + ')'), list, more);
   }
@@ -6174,6 +6176,7 @@ window.ZodForm = (function () {
           c.items.forEach(function (it) { if (it.sq == null) it.sq = it.counted; });   // what the first file said
           c.done = Date.now(); c.outs = (c.outs || 0) + 1;
           cntSave(c);
+          hubSoon();
           if (send.isConnected) render();
         });
       });
@@ -6192,7 +6195,7 @@ window.ZodForm = (function () {
       });
       acts.appendChild(del);
     }
-    add(view, sumC, leftBox, acts, el('div', 'muted small', L('يُرسل ملف Excel للمكتب (واتساب مثلاً) وفيه عدد كل صنف ووقت عدّه. لا يُحفظ شيء في SMACC من الجوال.', 'An Excel file goes to the office (WhatsApp, for example) with each item\'s count and its time. Nothing is saved in SMACC from the phone.')),
+    add(view, sumC, hubLine(c), leftBox, acts, el('div', 'muted small', L('يُرسل ملف Excel للمكتب (واتساب مثلاً) وفيه عدد كل صنف ووقت عدّه. لا يُحفظ شيء في SMACC من الجوال.', 'An Excel file goes to the office (WhatsApp, for example) with each item\'s count and its time. Nothing is saved in SMACC from the phone.')),
       el('h2', null, L('المعدود', 'Counted') + ' (' + rows.length + ')'), list, newsBox);
   }
   function screenDiff(id, alive) {
@@ -6374,21 +6377,22 @@ window.ZodForm = (function () {
     if (a.length > 20) toast(L('يُجهَّز ملف Excel…', 'Preparing the Excel file…'), 2500);
     return Promise.all(a.map(function (n) { return npGet(c, n).then(function (v) { px[n.id] = v; }); })).then(function () { return cntFile2(c, fin, px); });
   }
+  function cntNote(it) {   // the note on an item in the Excel file and at the office
+    var a = [];
+    if (!it.counted) a.push(it.z ? L('بحث عنه ولم يجده', 'Looked for, not there') : L('صفر', 'Zero'));
+    if (it.box) a.push(L('كراتين: ', 'Cartons: ') + it.box);
+    if (it.big) a.push(L('عدد كبير، أكّد أنه بالحبات', 'Large number, confirmed as pieces'));
+    if (it.sq != null && it.sq !== it.counted) a.push(L('تغيّر بعد الإرسال الأول، كان ', 'Changed after the first file, was ') + it.sq);
+    if (it.nw) a.push(L('أُضيف أثناء الجرد (لم يكن في SMACC)', 'Added while counting (was not in SMACC)'));
+    if (it.sentNo) a.push(it.sentNo === '=' ? L('مطابق', 'Matched') : L('في تسوية ', 'In adjustment ') + it.sentNo);
+    return a.join(' / ');
+  }
   function cntFile2(c, fin, px) {
     if (!APP || typeof APP.saveFile64 !== 'function') { toast(L('حدّث التطبيق لحفظ الملفات', 'Update the app to save files'), 4000); return false; }
     var when = function (t) { return t ? { v: xWhen(t), s: XS.when } : { v: '' }; }, ex = expOf(c.id), lf = leftOf(c), H1 = function (a) { return a.map(function (t) { return { v: t, s: XS.head }; }); };
     var codeOf = function (k) { return (ex && ex.al && ex.al[k]) || k; };   // the item's code, not the barcode SMACC's search gave
     var code = function (k) { return { v: String(k || ''), s: XS.code }; };   // text: 020004 keeps its zero
-    var notes = function (it) {
-      var a = [];
-      if (!it.counted) a.push(it.z ? L('بحث عنه ولم يجده', 'Looked for, not there') : L('صفر', 'Zero'));
-      if (it.box) a.push(L('كراتين: ', 'Cartons: ') + it.box);
-      if (it.big) a.push(L('عدد كبير، أكّد أنه بالحبات', 'Large number, confirmed as pieces'));
-      if (it.sq != null && it.sq !== it.counted) a.push(L('تغيّر بعد الإرسال الأول، كان ', 'Changed after the first file, was ') + it.sq);
-      if (it.nw) a.push(L('أُضيف أثناء الجرد (لم يكن في SMACC)', 'Added while counting (was not in SMACC)'));
-      if (it.sentNo) a.push(it.sentNo === '=' ? L('مطابق', 'Matched') : L('في تسوية ', 'In adjustment ') + it.sentNo);
-      return a.join(' / ');
-    };
+    var notes = cntNote;
     // barcodes (build 17, owner: "will the excel report show what barcodes were added")
     var bcs = BCQ.filter(function (y) { return y.cnt === c.id && !y.had; }), nws = cntNews(c);
     var bcSt = function (y) {
@@ -6866,6 +6870,156 @@ window.ZodForm = (function () {
       add(panel, card, sv);
     }
   }
+
+  /* ---------- the office: the ZOD hub on Vercel (build 21, owner 24/12/2026: "connect the app to vercel") ----------
+     This phone joins the owner's hub like a computer with the add-on: it asks once by itself, the owner approves it in
+     the add-on's control page («لوحة التحكم»), then every count on this phone goes to the office by itself: at once when
+     it starts and when it is finished, and every 10 minutes while it changes. Blind: what was counted and when (item, the
+     counted quantity, times, notes, items not in SMACC without photos, barcodes scanned), never SMACC's quantities.
+     Nothing else goes there: no SMACC password, no customer, no invoice. The Excel file stays as it was.
+     The phone's id and secret are made here (the hub keeps only the secret's SHA-256). Fewer writes = the free plan:
+     a count is written over (one file per count), nothing is sent while it does not change. */
+  var HUB_URL = 'https://zod-hub.vercel.app/api/hub', HUB_JOIN = 'zp-ZCUVvGX1g82pDlURVnQ0tNdv', HUB_PUSH = 10 * 60000, HUB_KEY = 'zodapp|hub';
+  var HB = { busy: false, force: false, els: [] };
+  function hubKeep(h) { try { localStorage.setItem(HUB_KEY, JSON.stringify(h)); } catch (e) { /* ignore */ } }
+  function hubMe() {
+    var h = null;
+    try { h = JSON.parse(localStorage.getItem(HUB_KEY) || 'null'); } catch (e) { h = null; }
+    if (!h || !/^[a-f0-9]{24}$/.test(h.id || '') || !/^[A-Za-z0-9_-]{40,100}$/.test(h.tok || '')) {
+      var r = new Uint8Array(44);
+      crypto.getRandomValues(r);
+      var hex = Array.prototype.map.call(r.subarray(0, 12), function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join('');
+      var tok = btoa(String.fromCharCode.apply(null, r.subarray(12))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      h = { id: hex, tok: tok, st: '', chk: 0 };
+      hubKeep(h);
+    }
+    return h;
+  }
+  function appVer() { try { return String((APP && APP.version && APP.version()) || ''); } catch (e) { return ''; } }
+  function hubModel() {
+    var m = /Android [\d.]+; ([^;)]+?)(?: Build|\))/.exec(navigator.userAgent || '');
+    return IOS ? 'iPhone' : m ? m[1].trim() : 'Android';
+  }
+  function hubCall(op, body) {   // → the answer ({ok, ...}; code = HTTP status, 0 = no answer)
+    var h = hubMe(), ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var tm = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
+    return fetch(HUB_URL + '?op=' + op, {
+      method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', signal: ctl ? ctl.signal : undefined,
+      headers: { 'content-type': 'application/json', 'x-zod-join': HUB_JOIN, 'x-zod-id': h.id, authorization: 'Bearer ' + h.tok },
+      body: JSON.stringify(body || {})
+    }).then(function (r) {
+      clearTimeout(tm);
+      return r.json().catch(function () { return {}; }).then(function (j) { j = j || {}; j.code = r.status; return j; });
+    }, function () { clearTimeout(tm); return { ok: false, code: 0, err: 'net' }; });
+  }
+  function hubSync(h) {   // the phone's state at the hub: '' (not known yet), 'pending', 'ok', 'blocked'
+    var ver = appVer(), user = loginName(), sig = ver + '|' + user, rep = null;
+    if (h.st === 'ok' && (Date.now() - (h.rep || 0) > 20 * 3600000 || h.repV !== sig)) rep = { ver: ver, user: user, run: IOS ? 'iphone' : 'android' };
+    return hubCall('sync', rep ? { rep: rep } : {}).then(function (r) {
+      h.chk = Date.now();
+      if (!r.ok) { hubKeep(h); return h.st; }
+      if (r.st === 'none') {   // not asked yet (or removed by the owner): ask to join
+        var who = ''; try { who = localStorage.getItem('zodapp|counter') || ''; } catch (e) { who = ''; }
+        return hubCall('reg', { name: who, pc: hubModel(), user: user, ver: ver }).then(function (q) {
+          h.st = q.ok ? q.st : ''; h.chk = Date.now(); hubKeep(h); return h.st;
+        });
+      }
+      h.st = r.st; h.name = r.name || h.name || '';
+      if (rep) { h.rep = Date.now(); h.repV = sig; }
+      hubKeep(h);
+      return h.st;
+    });
+  }
+  function hubIxOf(c) { return c.done ? 'd' + c.done : 'o' + (c.re || 0); }   // started / finished / opened again: the office's list changes
+  function cntKeep(c) { try { localStorage.setItem('zodapp|count|' + c.id, JSON.stringify(c)); } catch (e) { /* ignore */ } }   // without touching c.at
+  function hubWire(c) {   // the count as the office gets it: blind
+    var ex = expOf(c.id), lf = leftOf(c), codeOf = function (k) { return (ex && ex.al && ex.al[k]) || k; };
+    return {
+      id: c.id, name: c.name || '', by: c.by || '', user: c.user || '', wh: c.wh || '', whName: c.whName || '', created: c.created || 0, at: c.at || 0,
+      done: c.done || 0, re: c.re || 0, ver: appVer(), cats: c.cats || [], left: lf ? lf.length : null,
+      it: c.items.map(function (it) { return [codeOf(it.code), it.name || '', Number(it.counted) || 0, it.t0 || it.t || 0, it.t || 0, cntNote(it)]; }),
+      nw: cntNews(c).map(function (n) { return [n.bc || '', n.name || '', Number(n.counted) || 0, n.t || 0, n.code || '']; }),
+      bc: BCQ.filter(function (y) { return y.cnt === c.id && !y.had; }).map(function (y) { return [y.bc || '', codeOf(y.code), y.name || '', y.st || '', y.oc || '', y.on || '', y.t || 0]; })
+    };
+  }
+  function hubNext() {   // the count to send now, or null
+    var now = Date.now(), best = null;
+    cntIds().forEach(function (id) {
+      var c = cntLoad(id);
+      if (!c || now - (c.at || c.created || 0) > 14 * 864e5) return;
+      if (!c.items.length && !cntNews(c).length && !c.hubIx) return;   // nothing counted yet
+      if (now - (c.hubTry || 0) < 60000) return;   // one try a minute at most
+      var ix = c.hubIx !== hubIxOf(c);
+      if (!ix && (c.hubAt || 0) >= (c.at || 0)) return;   // the office has all of it
+      if (!ix && now - (c.hubT || 0) < HUB_PUSH) return;
+      if (!best || (c.at || 0) > (best.at || 0)) best = c;
+    });
+    return best;
+  }
+  function hubPush(c) {
+    var ixv = hubIxOf(c), ix = c.hubIx !== ixv, at0 = c.at || 0;
+    c.hubTry = Date.now();
+    return hubCall('cntput', { c: hubWire(c), ix: ix ? 1 : 0 }).then(function (r) {
+      if (r.ok) { c.hubAt = at0; c.hubT = Date.now(); if (ix) c.hubIx = ixv; c.hubErr = ''; }
+      else if (r.code !== 429) {   // 429: sent a moment ago from here, the next try is in a minute
+        c.hubErr = r.err || String(r.code || 'net');
+        if (r.code === 403) { var h = hubMe(); h.st = r.err === 'blocked' ? 'blocked' : ''; h.chk = 0; hubKeep(h); }   // ask the hub again, no more sends
+      }
+      cntKeep(c);
+      return !!r.ok;
+    });
+  }
+  function hubTick() {
+    if (HB.busy || document.hidden) return;
+    var h = hubMe(), now = Date.now(), p;
+    if (h.st !== 'ok') {
+      var wait = h.st === 'pending' ? 3 * 60000 : h.st === 'blocked' ? 30 * 60000 : 10 * 60000;
+      if (!HB.force && now - (h.chk || 0) < wait) return;
+      HB.busy = true;
+      p = hubSync(h);
+    } else {
+      HB.busy = true;
+      p = now - (h.chk || 0) > 6 * 3600000 || h.repV !== appVer() + '|' + loginName() ? hubSync(h) : Promise.resolve('ok');
+    }
+    p.then(function (st) {
+      if (st !== 'ok') return null;
+      var c = hubNext();
+      return c ? hubPush(c) : null;
+    }).then(done, done);
+    function done() { HB.busy = false; HB.force = false; hubDraw(); }
+  }
+  function hubSoon() { setTimeout(hubTick, 1500); }
+  function hubText(c) {   // the office line of a count
+    var h = hubMe();
+    if (h.st === 'pending') return [L('المكتب: هذا الجوال ينتظر موافقة المدير في لوحة التحكم. يصل العدّ كله بعد الموافقة.', 'Office: this phone waits for the owner\'s approval in the control page. The whole count goes there after it.'), 'warn'];
+    if (h.st === 'blocked') return [L('المكتب: أوقف المدير هذا الجوال، فلا يُرسل العدّ. أرسل ملف Excel.', 'Office: the owner stopped this phone, the count is not sent. Send the Excel file.'), 'bad'];
+    if (h.st !== 'ok') return [L('المكتب: غير متصل بعد (يحتاج إنترنت).', 'Office: not connected yet (needs the internet).'), ''];
+    if (!c) return [L('المكتب: متصل', 'Office: connected') + (h.name ? ' · ' + h.name : ''), 'ok'];
+    if (!c.hubT) return [L('المكتب: يُرسل خلال دقيقة.', 'Office: sent within a minute.'), ''];
+    var all = (c.hubAt || 0) >= (c.at || 0) && c.hubIx === hubIxOf(c);
+    if (c.hubErr && !all) return [L('المكتب: آخر إرسال ', 'Office: last sent ') + hm(c.hubT) + L('، والجديد لم يصل بعد، يُعاد تلقائياً.', ', the newest did not go yet, it is tried again by itself.'), 'warn'];
+    return [L('المكتب: آخر إرسال ', 'Office: last sent ') + hm(c.hubT) + (all ? L(' · وصله كل العدّ', ' · it has the whole count') : L(' · الجديد يُرسل خلال 10 دقائق', ' · the newest goes within 10 minutes')), all ? 'ok' : ''];
+  }
+  function hubLine(c) {
+    var e = el('div', 'small hubline');
+    e.__c = c;
+    HB.els = HB.els.filter(function (x) { return x.isConnected; });
+    HB.els.push(e);
+    paintHub(e);
+    return e;
+  }
+  function paintHub(e) { var t = hubText(e.__c); e.textContent = t[0]; e.className = 'small hubline ' + (t[1] ? 'hub-' + t[1] : 'muted'); }
+  function hubDraw() { HB.els = HB.els.filter(function (x) { return x.isConnected; }); HB.els.forEach(paintHub); }
+  function hubCard() {
+    var card = el('div', 'card'), h = hubMe(), go2 = el('button', 'pill', L('اتصال الآن', 'Connect now'));
+    card.appendChild(add(el('div', 'set'), add(el('div', 'grow'), hubLine(null), el('div', 'muted small', L('رقم هذا الجوال في لوحة التحكم: ', 'This phone in the control page: ') + h.id.slice(0, 6) + ' · ' + L('جوال ', 'Phone ') + hubModel())), go2));
+    card.appendChild(el('div', 'muted small', L('يصل كل جرد على هذا الجوال إلى المكتب تلقائياً (ما عُدّ ووقته فقط). يوافق المدير على الجوال مرة واحدة من لوحة التحكم في إضافة ZOD.', 'Every count on this phone goes to the office by itself (only what was counted and when). The owner approves the phone once in the ZOD add-on\'s control page.')));
+    go2.addEventListener('click', function () { HB.force = true; go2.disabled = true; hubTick(); setTimeout(function () { go2.disabled = false; }, 4000); toast(L('جارٍ الاتصال بالمكتب…', 'Connecting to the office…')); });
+    return card;
+  }
+  setInterval(hubTick, 60000);
+  setTimeout(hubTick, 8000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(hubTick, 3000); });
 
   /* keep the SMACC login alive while the app is on screen */
   var lastPing = Date.now();

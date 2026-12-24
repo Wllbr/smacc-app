@@ -347,6 +347,24 @@ API**; everything here uses SMACC's internal page calls with the owner's own log
     opening 2.1 s -> 0.6 s. SMACC's Save itself (one waiting call) still holds; it waits for a pause in the touches (`calm`, at most 10 s).
   - Live dry run with a touch every 0.4 s: three barcodes went through, worst hold 0.2 s. Not measured: a real phone, the real save.
 
+- Build 21 / iPhone 1.0.4 (2026-12-24, owner the day before counting فرع مدينة البناء: "connect the app to vercel"): **counts go to the
+  office by themselves** through the owner's ZOD hub (`https://zod-hub.vercel.app/api/hub`, source in the session folder `zod-hub/`).
+  - The phone makes its own id + secret (`zodapp|hub`; the hub keeps only the secret's SHA-256), asks to join (`reg`, kind phone, model
+    from the user agent, counter name, SMACC login, app version) and waits; the owner approves it in the add-on's control page (3.14.1).
+    Pending: `sync` every 3 min; approved: `sync` every 6 h (+ a report of version/login once a day); blocked: nothing is sent.
+  - Each count is written over as one file (`cntput`): at once when it starts / is finished / is opened again (`ix`, the office list
+    changes), and every 10 min while it changes (`HUB_PUSH`; kept low for the free plan's 2,000 Blob writes a month). Blind: code, name, counted, first/last time, the Excel note
+    (`cntNote`), items not in SMACC without photos, barcodes scanned; never SMACC's quantity or cost. Counts touched in the last
+    14 days, so counts made before build 21 reach the office once.
+  - Calls are cross-origin (page on *.smacc.com → vercel.app): the hub answers CORS only for `https://*.smacc.com`. The phone's
+    join value (`HUB_JOIN`) is public in this repo on purpose: it opens only hello/reg/sync/cntput, and nothing is accepted from a
+    phone the owner did not approve. A pending phone never calls `cntput` (a 403 counts against the shop's IP at the hub).
+  - Screens: an «المكتب» line on the count, finish and sent screens; Settings → «المكتب» (state, the phone's id start, "connect now").
+    The Excel file is unchanged and still the way to finish a count.
+  - Free plan: one Blob write per send (two at start/finish); watch the 2,000 writes a month.
+  - Tested on the stand-in with the hub's own code on a fake Blob store (join, wait, approve, send, wait 5 min, finish, block) and
+    the build 20 counting test again; the live hub answered CORS and the phone calls 24/12. **Not on a real phone yet.**
+
 ## iPhone version (free, in Safari; first built 2026-12-10, version 1.0.0)
 The owner asked for iPhones without Apple's $99 a year. `iphone/` holds the same screens as one user script for
 Safari's free "Userscripts" add-on. **Never run on a real iPhone or the real SMACC yet**: tested in Chromium at

@@ -202,3 +202,7 @@ html { touch-action: manipulation; }   /* no wait for a double tap */
 .chips.wrapc { flex-wrap: wrap; overflow-x: visible; max-height: 168px; overflow-y: auto; }
 .nobtn { flex: none; min-height: 34px; padding: 6px 12px; font-size: .85em; }
 .lines .line .nobtn { margin-top: 0; }
+.hubline { margin-top: 4px; }
+.hub-ok { color: var(--ok); }
+.hub-warn { color: var(--warn); }
+.hub-bad { color: var(--bad); }

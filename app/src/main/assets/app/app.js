@@ -1517,6 +1517,7 @@
       if (whSel.value !== (S.wh || '')) whSel.value = '';
     }).catch(function () { /* the list stays "all branches" */ });
 
+    add(view, el('h2', null, L('المكتب', 'The office')), hubCard());
     if (IOS) screenSettingsIos();
     if (APP && !IOS) {
       var acc = el('div', 'card'), has = false, on = false;
@@ -3839,7 +3840,7 @@
     npMove(c);   // photos of a count started before build 20
     add(view, add(el('div', 'search row'), inp, canScan() ? scanBtn(function (code) { if (code && alive()) scanIn(latin(code).trim(), true); }) : null),
       add(el('div', 'card'), add(el('div', 'row'), el('div', 'grow', c.whName || c.wh), c.blind ? el('span', 'pill zero', L('جرد أعمى', 'Blind')) : null),
-        cntWho(c) ? el('div', 'muted small', L('العادّ: ', 'Counted by: ') + cntWho(c)) : null, sum, bcLine),
+        cntWho(c) ? el('div', 'muted small', L('العادّ: ', 'Counted by: ') + cntWho(c)) : null, sum, hubLine(c), bcLine),
       add(el('div', 'chips'), quick, newChip), leftBtn, pendBox, res, listH, list, more, newsH, newsList,
       add(el('div', 'row2'), btnOf('ghost', c.blind ? L('إنهاء الجرد', 'Finish the count') : L('الفروقات', 'Differences'), function () { go('inv/d/' + id); }), btnOf('ghost', L('تصدير Excel', 'Export (Excel)'), function () { cntFile(c); })));
     /* a line already on the screen is used again when nothing in it changed, and at most 40 items and 12 items not
@@ -4089,7 +4090,8 @@
     var armed = 0, again = btnOf('ghost', L('متابعة العدّ', 'Continue counting'), function () {
       if (Date.now() - armed > 5000) { armed = Date.now(); again.textContent = L('سيظهر في الملف أن الجرد فُتح مرة أخرى. اضغط للتأكيد', 'The file will say the count was opened again. Tap to confirm'); return; }
       c.done = 0; c.re = (c.re || 0) + 1;
-      if (cntSave(c)) { if (route()[1] === 'c') render(); else location.replace('#/inv/c/' + id); }
+      if (cntSave(c)) {
+        hubSoon(); if (route()[1] === 'c') render(); else location.replace('#/inv/c/' + id); }
     });
     var rows = c.items.slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
     function draw() {
@@ -4102,7 +4104,7 @@
     }
     draw();
     list.style.display = rows.length ? '' : 'none';
-    add(view, note('ok', L('انتهى هذا الجرد وأُرسل للمكتب: ', 'This count is finished and went to the office: ') + dmy(new Date(c.done)) + ' ' + hm(c.done)), card,
+    add(view, note('ok', L('انتهى هذا الجرد وأُرسل للمكتب: ', 'This count is finished and went to the office: ') + dmy(new Date(c.done)) + ' ' + hm(c.done)), card, hubLine(c),
       btnOf('', L('إرسال الملف مرة أخرى', 'Send the file again'), function () { cntFile(c, true); }), again,
       el('h2', null, L('المعدود', 'Counted') + ' (' + rows.length + ')'), list, more);
   }
@@ -4167,6 +4169,7 @@
           c.items.forEach(function (it) { if (it.sq == null) it.sq = it.counted; });   // what the first file said
           c.done = Date.now(); c.outs = (c.outs || 0) + 1;
           cntSave(c);
+          hubSoon();
           if (send.isConnected) render();
         });
       });
@@ -4185,7 +4188,7 @@
       });
       acts.appendChild(del);
     }
-    add(view, sumC, leftBox, acts, el('div', 'muted small', L('يُرسل ملف Excel للمكتب (واتساب مثلاً) وفيه عدد كل صنف ووقت عدّه. لا يُحفظ شيء في SMACC من الجوال.', 'An Excel file goes to the office (WhatsApp, for example) with each item\'s count and its time. Nothing is saved in SMACC from the phone.')),
+    add(view, sumC, hubLine(c), leftBox, acts, el('div', 'muted small', L('يُرسل ملف Excel للمكتب (واتساب مثلاً) وفيه عدد كل صنف ووقت عدّه. لا يُحفظ شيء في SMACC من الجوال.', 'An Excel file goes to the office (WhatsApp, for example) with each item\'s count and its time. Nothing is saved in SMACC from the phone.')),
       el('h2', null, L('المعدود', 'Counted') + ' (' + rows.length + ')'), list, newsBox);
   }
   function screenDiff(id, alive) {
@@ -4367,21 +4370,22 @@
     if (a.length > 20) toast(L('يُجهَّز ملف Excel…', 'Preparing the Excel file…'), 2500);
     return Promise.all(a.map(function (n) { return npGet(c, n).then(function (v) { px[n.id] = v; }); })).then(function () { return cntFile2(c, fin, px); });
   }
+  function cntNote(it) {   // the note on an item in the Excel file and at the office
+    var a = [];
+    if (!it.counted) a.push(it.z ? L('بحث عنه ولم يجده', 'Looked for, not there') : L('صفر', 'Zero'));
+    if (it.box) a.push(L('كراتين: ', 'Cartons: ') + it.box);
+    if (it.big) a.push(L('عدد كبير، أكّد أنه بالحبات', 'Large number, confirmed as pieces'));
+    if (it.sq != null && it.sq !== it.counted) a.push(L('تغيّر بعد الإرسال الأول، كان ', 'Changed after the first file, was ') + it.sq);
+    if (it.nw) a.push(L('أُضيف أثناء الجرد (لم يكن في SMACC)', 'Added while counting (was not in SMACC)'));
+    if (it.sentNo) a.push(it.sentNo === '=' ? L('مطابق', 'Matched') : L('في تسوية ', 'In adjustment ') + it.sentNo);
+    return a.join(' / ');
+  }
   function cntFile2(c, fin, px) {
     if (!APP || typeof APP.saveFile64 !== 'function') { toast(L('حدّث التطبيق لحفظ الملفات', 'Update the app to save files'), 4000); return false; }
     var when = function (t) { return t ? { v: xWhen(t), s: XS.when } : { v: '' }; }, ex = expOf(c.id), lf = leftOf(c), H1 = function (a) { return a.map(function (t) { return { v: t, s: XS.head }; }); };
     var codeOf = function (k) { return (ex && ex.al && ex.al[k]) || k; };   // the item's code, not the barcode SMACC's search gave
     var code = function (k) { return { v: String(k || ''), s: XS.code }; };   // text: 020004 keeps its zero
-    var notes = function (it) {
-      var a = [];
-      if (!it.counted) a.push(it.z ? L('بحث عنه ولم يجده', 'Looked for, not there') : L('صفر', 'Zero'));
-      if (it.box) a.push(L('كراتين: ', 'Cartons: ') + it.box);
-      if (it.big) a.push(L('عدد كبير، أكّد أنه بالحبات', 'Large number, confirmed as pieces'));
-      if (it.sq != null && it.sq !== it.counted) a.push(L('تغيّر بعد الإرسال الأول، كان ', 'Changed after the first file, was ') + it.sq);
-      if (it.nw) a.push(L('أُضيف أثناء الجرد (لم يكن في SMACC)', 'Added while counting (was not in SMACC)'));
-      if (it.sentNo) a.push(it.sentNo === '=' ? L('مطابق', 'Matched') : L('في تسوية ', 'In adjustment ') + it.sentNo);
-      return a.join(' / ');
-    };
+    var notes = cntNote;
     // barcodes (build 17, owner: "will the excel report show what barcodes were added")
     var bcs = BCQ.filter(function (y) { return y.cnt === c.id && !y.had; }), nws = cntNews(c);
     var bcSt = function (y) {
@@ -4859,6 +4863,156 @@
       add(panel, card, sv);
     }
   }
+
+  /* ---------- the office: the ZOD hub on Vercel (build 21, owner 24/12/2026: "connect the app to vercel") ----------
+     This phone joins the owner's hub like a computer with the add-on: it asks once by itself, the owner approves it in
+     the add-on's control page («لوحة التحكم»), then every count on this phone goes to the office by itself: at once when
+     it starts and when it is finished, and every 10 minutes while it changes. Blind: what was counted and when (item, the
+     counted quantity, times, notes, items not in SMACC without photos, barcodes scanned), never SMACC's quantities.
+     Nothing else goes there: no SMACC password, no customer, no invoice. The Excel file stays as it was.
+     The phone's id and secret are made here (the hub keeps only the secret's SHA-256). Fewer writes = the free plan:
+     a count is written over (one file per count), nothing is sent while it does not change. */
+  var HUB_URL = 'https://zod-hub.vercel.app/api/hub', HUB_JOIN = 'zp-ZCUVvGX1g82pDlURVnQ0tNdv', HUB_PUSH = 10 * 60000, HUB_KEY = 'zodapp|hub';
+  var HB = { busy: false, force: false, els: [] };
+  function hubKeep(h) { try { localStorage.setItem(HUB_KEY, JSON.stringify(h)); } catch (e) { /* ignore */ } }
+  function hubMe() {
+    var h = null;
+    try { h = JSON.parse(localStorage.getItem(HUB_KEY) || 'null'); } catch (e) { h = null; }
+    if (!h || !/^[a-f0-9]{24}$/.test(h.id || '') || !/^[A-Za-z0-9_-]{40,100}$/.test(h.tok || '')) {
+      var r = new Uint8Array(44);
+      crypto.getRandomValues(r);
+      var hex = Array.prototype.map.call(r.subarray(0, 12), function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join('');
+      var tok = btoa(String.fromCharCode.apply(null, r.subarray(12))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      h = { id: hex, tok: tok, st: '', chk: 0 };
+      hubKeep(h);
+    }
+    return h;
+  }
+  function appVer() { try { return String((APP && APP.version && APP.version()) || ''); } catch (e) { return ''; } }
+  function hubModel() {
+    var m = /Android [\d.]+; ([^;)]+?)(?: Build|\))/.exec(navigator.userAgent || '');
+    return IOS ? 'iPhone' : m ? m[1].trim() : 'Android';
+  }
+  function hubCall(op, body) {   // → the answer ({ok, ...}; code = HTTP status, 0 = no answer)
+    var h = hubMe(), ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var tm = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
+    return fetch(HUB_URL + '?op=' + op, {
+      method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', signal: ctl ? ctl.signal : undefined,
+      headers: { 'content-type': 'application/json', 'x-zod-join': HUB_JOIN, 'x-zod-id': h.id, authorization: 'Bearer ' + h.tok },
+      body: JSON.stringify(body || {})
+    }).then(function (r) {
+      clearTimeout(tm);
+      return r.json().catch(function () { return {}; }).then(function (j) { j = j || {}; j.code = r.status; return j; });
+    }, function () { clearTimeout(tm); return { ok: false, code: 0, err: 'net' }; });
+  }
+  function hubSync(h) {   // the phone's state at the hub: '' (not known yet), 'pending', 'ok', 'blocked'
+    var ver = appVer(), user = loginName(), sig = ver + '|' + user, rep = null;
+    if (h.st === 'ok' && (Date.now() - (h.rep || 0) > 20 * 3600000 || h.repV !== sig)) rep = { ver: ver, user: user, run: IOS ? 'iphone' : 'android' };
+    return hubCall('sync', rep ? { rep: rep } : {}).then(function (r) {
+      h.chk = Date.now();
+      if (!r.ok) { hubKeep(h); return h.st; }
+      if (r.st === 'none') {   // not asked yet (or removed by the owner): ask to join
+        var who = ''; try { who = localStorage.getItem('zodapp|counter') || ''; } catch (e) { who = ''; }
+        return hubCall('reg', { name: who, pc: hubModel(), user: user, ver: ver }).then(function (q) {
+          h.st = q.ok ? q.st : ''; h.chk = Date.now(); hubKeep(h); return h.st;
+        });
+      }
+      h.st = r.st; h.name = r.name || h.name || '';
+      if (rep) { h.rep = Date.now(); h.repV = sig; }
+      hubKeep(h);
+      return h.st;
+    });
+  }
+  function hubIxOf(c) { return c.done ? 'd' + c.done : 'o' + (c.re || 0); }   // started / finished / opened again: the office's list changes
+  function cntKeep(c) { try { localStorage.setItem('zodapp|count|' + c.id, JSON.stringify(c)); } catch (e) { /* ignore */ } }   // without touching c.at
+  function hubWire(c) {   // the count as the office gets it: blind
+    var ex = expOf(c.id), lf = leftOf(c), codeOf = function (k) { return (ex && ex.al && ex.al[k]) || k; };
+    return {
+      id: c.id, name: c.name || '', by: c.by || '', user: c.user || '', wh: c.wh || '', whName: c.whName || '', created: c.created || 0, at: c.at || 0,
+      done: c.done || 0, re: c.re || 0, ver: appVer(), cats: c.cats || [], left: lf ? lf.length : null,
+      it: c.items.map(function (it) { return [codeOf(it.code), it.name || '', Number(it.counted) || 0, it.t0 || it.t || 0, it.t || 0, cntNote(it)]; }),
+      nw: cntNews(c).map(function (n) { return [n.bc || '', n.name || '', Number(n.counted) || 0, n.t || 0, n.code || '']; }),
+      bc: BCQ.filter(function (y) { return y.cnt === c.id && !y.had; }).map(function (y) { return [y.bc || '', codeOf(y.code), y.name || '', y.st || '', y.oc || '', y.on || '', y.t || 0]; })
+    };
+  }
+  function hubNext() {   // the count to send now, or null
+    var now = Date.now(), best = null;
+    cntIds().forEach(function (id) {
+      var c = cntLoad(id);
+      if (!c || now - (c.at || c.created || 0) > 14 * 864e5) return;
+      if (!c.items.length && !cntNews(c).length && !c.hubIx) return;   // nothing counted yet
+      if (now - (c.hubTry || 0) < 60000) return;   // one try a minute at most
+      var ix = c.hubIx !== hubIxOf(c);
+      if (!ix && (c.hubAt || 0) >= (c.at || 0)) return;   // the office has all of it
+      if (!ix && now - (c.hubT || 0) < HUB_PUSH) return;
+      if (!best || (c.at || 0) > (best.at || 0)) best = c;
+    });
+    return best;
+  }
+  function hubPush(c) {
+    var ixv = hubIxOf(c), ix = c.hubIx !== ixv, at0 = c.at || 0;
+    c.hubTry = Date.now();
+    return hubCall('cntput', { c: hubWire(c), ix: ix ? 1 : 0 }).then(function (r) {
+      if (r.ok) { c.hubAt = at0; c.hubT = Date.now(); if (ix) c.hubIx = ixv; c.hubErr = ''; }
+      else if (r.code !== 429) {   // 429: sent a moment ago from here, the next try is in a minute
+        c.hubErr = r.err || String(r.code || 'net');
+        if (r.code === 403) { var h = hubMe(); h.st = r.err === 'blocked' ? 'blocked' : ''; h.chk = 0; hubKeep(h); }   // ask the hub again, no more sends
+      }
+      cntKeep(c);
+      return !!r.ok;
+    });
+  }
+  function hubTick() {
+    if (HB.busy || document.hidden) return;
+    var h = hubMe(), now = Date.now(), p;
+    if (h.st !== 'ok') {
+      var wait = h.st === 'pending' ? 3 * 60000 : h.st === 'blocked' ? 30 * 60000 : 10 * 60000;
+      if (!HB.force && now - (h.chk || 0) < wait) return;
+      HB.busy = true;
+      p = hubSync(h);
+    } else {
+      HB.busy = true;
+      p = now - (h.chk || 0) > 6 * 3600000 || h.repV !== appVer() + '|' + loginName() ? hubSync(h) : Promise.resolve('ok');
+    }
+    p.then(function (st) {
+      if (st !== 'ok') return null;
+      var c = hubNext();
+      return c ? hubPush(c) : null;
+    }).then(done, done);
+    function done() { HB.busy = false; HB.force = false; hubDraw(); }
+  }
+  function hubSoon() { setTimeout(hubTick, 1500); }
+  function hubText(c) {   // the office line of a count
+    var h = hubMe();
+    if (h.st === 'pending') return [L('المكتب: هذا الجوال ينتظر موافقة المدير في لوحة التحكم. يصل العدّ كله بعد الموافقة.', 'Office: this phone waits for the owner\'s approval in the control page. The whole count goes there after it.'), 'warn'];
+    if (h.st === 'blocked') return [L('المكتب: أوقف المدير هذا الجوال، فلا يُرسل العدّ. أرسل ملف Excel.', 'Office: the owner stopped this phone, the count is not sent. Send the Excel file.'), 'bad'];
+    if (h.st !== 'ok') return [L('المكتب: غير متصل بعد (يحتاج إنترنت).', 'Office: not connected yet (needs the internet).'), ''];
+    if (!c) return [L('المكتب: متصل', 'Office: connected') + (h.name ? ' · ' + h.name : ''), 'ok'];
+    if (!c.hubT) return [L('المكتب: يُرسل خلال دقيقة.', 'Office: sent within a minute.'), ''];
+    var all = (c.hubAt || 0) >= (c.at || 0) && c.hubIx === hubIxOf(c);
+    if (c.hubErr && !all) return [L('المكتب: آخر إرسال ', 'Office: last sent ') + hm(c.hubT) + L('، والجديد لم يصل بعد، يُعاد تلقائياً.', ', the newest did not go yet, it is tried again by itself.'), 'warn'];
+    return [L('المكتب: آخر إرسال ', 'Office: last sent ') + hm(c.hubT) + (all ? L(' · وصله كل العدّ', ' · it has the whole count') : L(' · الجديد يُرسل خلال 10 دقائق', ' · the newest goes within 10 minutes')), all ? 'ok' : ''];
+  }
+  function hubLine(c) {
+    var e = el('div', 'small hubline');
+    e.__c = c;
+    HB.els = HB.els.filter(function (x) { return x.isConnected; });
+    HB.els.push(e);
+    paintHub(e);
+    return e;
+  }
+  function paintHub(e) { var t = hubText(e.__c); e.textContent = t[0]; e.className = 'small hubline ' + (t[1] ? 'hub-' + t[1] : 'muted'); }
+  function hubDraw() { HB.els = HB.els.filter(function (x) { return x.isConnected; }); HB.els.forEach(paintHub); }
+  function hubCard() {
+    var card = el('div', 'card'), h = hubMe(), go2 = el('button', 'pill', L('اتصال الآن', 'Connect now'));
+    card.appendChild(add(el('div', 'set'), add(el('div', 'grow'), hubLine(null), el('div', 'muted small', L('رقم هذا الجوال في لوحة التحكم: ', 'This phone in the control page: ') + h.id.slice(0, 6) + ' · ' + L('جوال ', 'Phone ') + hubModel())), go2));
+    card.appendChild(el('div', 'muted small', L('يصل كل جرد على هذا الجوال إلى المكتب تلقائياً (ما عُدّ ووقته فقط). يوافق المدير على الجوال مرة واحدة من لوحة التحكم في إضافة ZOD.', 'Every count on this phone goes to the office by itself (only what was counted and when). The owner approves the phone once in the ZOD add-on\'s control page.')));
+    go2.addEventListener('click', function () { HB.force = true; go2.disabled = true; hubTick(); setTimeout(function () { go2.disabled = false; }, 4000); toast(L('جارٍ الاتصال بالمكتب…', 'Connecting to the office…')); });
+    return card;
+  }
+  setInterval(hubTick, 60000);
+  setTimeout(hubTick, 8000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(hubTick, 3000); });
 
   /* keep the SMACC login alive while the app is on screen */
   var lastPing = Date.now();
