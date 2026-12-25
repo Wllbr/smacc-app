@@ -96,6 +96,18 @@ window.ZodLookPage = window.ZodLookPage || (function () {
     for (var i = 0; i < rows.length; i++) if (/اسم|الاسم|\bname\b/i.test(rows[i][0]) && !/مستخدم|user/i.test(rows[i][0])) return rows[i][1];
     return '';
   }
+  var VAT_RX = /3\d{13}3/;
+  function isVat(q) { return /^3\d{13}3$/.test(q); }
+  /* the VAT number in the answer (owner 26/12/2026: "cr search gets us the vat number and the name"): a row whose label speaks of
+     tax / VAT, else the first 15-digit 3…3 number in the answer */
+  function zatcaVat(rows, txt) {
+    for (var i = 0; i < rows.length; i++) {
+      var d = rows[i][1].replace(/[^\d]/g, '');
+      if (/ضريب|vat|tax/i.test(rows[i][0]) && isVat(d)) return d;
+    }
+    var m = VAT_RX.exec(String(txt).replace(/(\d)\s+(?=\d)/g, '$1'));
+    return m ? m[0] : '';
+  }
   function zatcaParts() {
     return { num: document.querySelector('input[id$="_txtNumber"]'), sel: document.querySelector('select[id$="_ddlType"]'), lbl: document.querySelector('[id$="_LblSearchResult"]') };
   }
@@ -105,18 +117,21 @@ window.ZodLookPage = window.ZodLookPage || (function () {
     if (P.lbl && P.num) { var a = P.lbl.parentElement; while (a && !a.contains(P.num)) a = a.parentElement; if (a) return a; }
     return document.querySelector('form') || document.body;
   }
-  function zatcaRead(q) {   // → { name, rows, said, none } or null while there is no answer (the number shows nowhere yet)
+  /* q = a VAT number (15 digits, 3…3) or the unified CR number (الرقم الموحد للسجل التجاري, 10 digits) */
+  function zatcaRead(q) {   // → { name, vat, rows, said, none } or null while there is no answer
     var P = zatcaParts(), said = clean(P.lbl && P.lbl.textContent), root = zatcaRoot(P), txt = leaves(root).join(' ');
-    var hasQ = txt.indexOf(q) >= 0;   // the box's own value is not page text: the number shows only in an answer
+    var flat = txt.replace(/(\d)\s+(?=\d)/g, '$1');
+    var hasQ = flat.indexOf(q) >= 0 || VAT_RX.test(flat);   // the box's own value is not page text: these numbers show only in an answer
     if (!said && !hasQ) return null;
     var rows = zatcaRows(root).filter(function (r) { return !/نوع البحث|الرقــ*م$|^Number$|^Type$/.test(r[0]); });
-    var name = zatcaName(rows);
-    return { name: name, rows: rows.slice(0, 12), said: said.slice(0, 200), none: !name && /لا توجد|غير مسجل|لا يوجد|not found|no result|not registered/i.test(said + ' ' + txt) };
+    var name = zatcaName(rows), vat = isVat(q) ? q : zatcaVat(rows, txt);
+    return { name: name, vat: vat, rows: rows.slice(0, 12), said: said.slice(0, 200), none: !name && /لا توجد|غير مسجل|لا يوجد|not found|no result|not registered/i.test(said + ' ' + txt) };
   }
   function zatcaFill(q) {
     var P = zatcaParts();
     if (!P.num || !P.sel) return false;
-    if (P.sel.value !== '3') { P.sel.value = '3'; P.sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    var type = isVat(q) ? '3' : '2';   // 3 = الرقم الضريبي, 2 = الرقم الموحد للسجل التجاري (ZATCA's own list, read 26/12/2026)
+    if (P.sel.value !== type) { P.sel.value = type; P.sel.dispatchEvent(new Event('change', { bubbles: true })); }
     if (P.num.value !== q) {
       P.num.value = q;
       P.num.dispatchEvent(new Event('input', { bubbles: true }));
@@ -167,21 +182,21 @@ window.ZodLookPage = window.ZodLookPage || (function () {
     return bar;
   }
 
-  /* kind 'zatca' (q = VAT number) or 'naddr' (q = short address); post(result) gives it to the app, end() closes */
+  /* kind 'zatca' (q = VAT number or unified CR number) or 'naddr' (q = short address); post(result) gives it to the app, end() closes */
   var runs = 0;
   function run(kind, q, post, end, lang) {
     var ar = lang !== 'en', found = null, tries = 0, done = false, me = ++runs;   // a page shown again starts a new run; the old one stops
     q = clean(q);
     var finish = function (r) { if (done) return; done = true; post(r); };
     var b = mkBar(ar, function (selText) {
-      if (kind === 'zatca') finish({ kind: kind, q: q, name: selText || (found && found.name) || '' });
+      if (kind === 'zatca') finish({ kind: kind, q: q, name: selText || (found && found.name) || '', vat: (found && found.vat) || (isVat(q) ? q : '') });
       else if (selText) { var pa = parseAddr(selText.split(/[,،\n]+/)); finish({ kind: kind, q: q, addr: pa, text: selText }); }
       else if (found) finish({ kind: kind, q: q, addr: found.addr, text: found.text });
     }, function () { if (!done) { done = true; end(); } });
     if (kind === 'zatca') {
       var filled = zatcaFill(q);
       b.__say(filled ? (ar ? 'ضع علامة على «أقر بأني اطلعت على الشروط والأحكام» ثم اضغط «إرسال». الاسم يظهر هنا.' : 'Tick ZATCA\'s terms box, then press its Send button. The name shows here.')
-        : (ar ? 'اكتب الرقم الضريبي في صفحة الهيئة ثم اضغط «إرسال».' : 'Type the VAT number on ZATCA\'s page and press Send.'));
+        : (ar ? 'اكتب الرقم في صفحة الهيئة ثم اضغط «إرسال».' : 'Type the number on ZATCA\'s page and press Send.'));
       b.__can(true);
     } else {
       b.__say(ar ? 'جارٍ البحث عن العنوان المختصر ' + q + '…' : 'Looking for the short address ' + q + '…');
@@ -205,7 +220,8 @@ window.ZodLookPage = window.ZodLookPage || (function () {
         var z = zatcaRead(q);
         if (z) {
           found = z;
-          if (z.name) { b.__say(ar ? 'الاسم المسجل لدى هيئة الزكاة والضريبة والجمارك:' : 'Name registered with ZATCA:'); b.__big(z.name, ar ? 'استخدم الاسم' : 'Use the name'); }
+          var vtxt = z.vat && !isVat(q) ? (ar ? ' — الرقم الضريبي ' : ' — VAT number ') + z.vat : '';
+          if (z.name) { b.__say(ar ? 'الاسم المسجل لدى هيئة الزكاة والضريبة والجمارك:' : 'Name registered with ZATCA:'); b.__big(z.name + vtxt, vtxt ? (ar ? 'استخدم الاسم والرقم الضريبي' : 'Use the name and VAT number') : (ar ? 'استخدم الاسم' : 'Use the name')); }
           else if (z.none) { b.__say((z.said || (ar ? 'لا توجد نتيجة لهذا الرقم.' : 'No result for this number.'))); b.__big(''); }
           else b.__say(ar ? 'لم أجد الاسم تلقائياً: حدّد الاسم في الصفحة بإصبعك ثم اضغط «استخدم النص المحدد».' : 'The name was not found by itself: select it on the page, then press "Use the selected text".');
           b.__can(true);

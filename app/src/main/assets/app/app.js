@@ -1482,20 +1482,35 @@
       };
       add(p, el('h3', null, L('عميل جديد', 'New customer')));
       if (msg) p.appendChild(note('bad', msg));
-      var zBtn = el('button', 'btn ghost', '🔎 ' + L('الاسم من هيئة الزكاة (بالرقم الضريبي)', 'Name from ZATCA (by VAT number)'));
+      var zBtn = el('button', 'btn ghost', '🔎 ' + L('الاسم والرقم الضريبي من هيئة الزكاة (بالسجل)', 'Name and VAT number from ZATCA (by CR)'));
       zBtn.type = 'button';
       zBtn.className += ' look-z';
       add(p, mkIn('name', L('اسم العميل *', 'Customer name *')), mkIn('phone', L('الجوال *', 'Mobile *'), true),
-        mkIn('vat', L('الرقم الضريبي (15 رقماً)', 'VAT number (15 digits)'), true), zBtn, mkIn('cr', L('السجل التجاري', 'CR number'), true));
+        mkIn('vat', L('الرقم الضريبي (15 رقماً)', 'VAT number (15 digits)'), true), mkIn('cr', L('السجل التجاري', 'CR number'), true), zBtn);
+      /* owner 26/12/2026: "cr search gets us the vat number and the name isnt that better?" → ZATCA's search by the unified CR number
+         (الرقم الموحد للسجل التجاري, 10 digits) when no VAT number is typed; by the VAT number when it is (the name only) */
       zBtn.addEventListener('click', function () {
-        var v = latin(f.vat.value).replace(/[^\d]/g, '');
-        if (!/^3\d{13}3$/.test(v)) { toast(L('اكتب الرقم الضريبي أولاً: 15 رقماً يبدأ وينتهي بـ 3', 'Type the VAT number first: 15 digits starting and ending with 3'), 3500); f.vat.focus(); return; }
-        lookOpen('zatca', v, function (r) {
-          var nm = r && cleanTxt(r.name, 150);
-          if (!nm) return;
-          var old = f.name.value.trim();
-          f.name.value = nm;
-          toast(old && old !== nm ? L('وُضع الاسم المسجل لدى الهيئة بدل: ', 'Put the name registered with ZATCA instead of: ') + old : L('وُضع الاسم المسجل لدى الهيئة', 'Put the name registered with ZATCA'), 4000);
+        var v = latin(f.vat.value).replace(/[^\d]/g, ''), cr = latin(f.cr.value).replace(/[^\d]/g, ''), q = '';
+        if (/^3\d{13}3$/.test(v)) q = v;
+        else if (/^\d{10}$/.test(cr)) q = cr;
+        else if (v) { toast(L('الرقم الضريبي 15 رقماً يبدأ وينتهي بـ 3', 'The VAT number is 15 digits starting and ending with 3'), 3500); f.vat.focus(); return; }
+        else { toast(L('اكتب السجل التجاري (الرقم الموحد، 10 أرقام) أو الرقم الضريبي أولاً', 'Type the CR (unified number, 10 digits) or the VAT number first'), 3500); f.cr.focus(); return; }
+        if (q === cr && cr.charAt(0) !== '7') toast(L('بحث الهيئة بالرقم الموحد للسجل (يبدأ بـ 7). إذا لم تجده: اكتب الرقم الموحد.', 'ZATCA searches by the unified CR number (starts with 7). If not found, type that number.'), 5000);
+        lookOpen('zatca', q, function (r) {
+          if (!r) return;
+          var nm = cleanTxt(r.name, 150), vat = String(r.vat || '').replace(/[^\d]/g, ''), said = [];
+          if (nm) {
+            var old = f.name.value.trim();
+            f.name.value = nm;
+            said.push(old && old !== nm ? L('وُضع الاسم المسجل لدى الهيئة بدل: ', 'Put the name registered with ZATCA instead of: ') + old : L('وُضع الاسم المسجل لدى الهيئة', 'Put the name registered with ZATCA'));
+          }
+          if (/^3\d{13}3$/.test(vat) && vat !== latin(f.vat.value).replace(/[^\d]/g, '')) {
+            var oldV = latin(f.vat.value).replace(/[^\d]/g, '');
+            f.vat.value = vat;
+            showAddr();
+            said.push(oldV ? L('والرقم الضريبي ', 'and the VAT number ') + vat + L(' بدل ', ' instead of ') + oldV : L('والرقم الضريبي ', 'and the VAT number ') + vat);
+          }
+          if (said.length) toast(said.join(' '), 5000);
         });
       });
       var addr = el('div');
