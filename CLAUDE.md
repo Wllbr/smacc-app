@@ -481,7 +481,11 @@ were linked with no check (21 already on another item, 8 scanned for two items, 
 - **New customer from public pages** (owner 26/12/2026: "use the tax payer look up to fill up the name using the vat number and the
   free short address method", then "cant we use the free national address map instead?"). In `newCustSheet`: «🔎 الاسم من هيئة
   الزكاة» under the VAT box, and in the address part a «العنوان المختصر» box (4 letters + 4 digits, `shortAddr`) with «📍 املأ العنوان
-  من خريطة العنوان الوطني». `lookOpen(kind, q, cb)`: Android `ZodAndroid.lookOpen(kind, q)` → `WebLook.kt` (full-screen WebView over the
+  من خريطة العنوان الوطني». Owner then: "cr search gets us the vat number and the name isnt that better?" → the button (under the CR
+  box, «الاسم والرقم الضريبي من هيئة الزكاة (بالسجل)») searches by the VAT number when one is typed (name only), else by the CR
+  (10 digits; ZATCA's type 2 «الرقم الموحد للسجل التجاري», so an old CR not starting with 7 gets a note) and the answer fills the
+  name AND the VAT number (look.js `zatcaVat`: a row labelled ضريب/VAT/Tax with a 15-digit 3…3 number, else the first such number).
+  `lookOpen(kind, q, cb)`: Android `ZodAndroid.lookOpen(kind, q)` → `WebLook.kt` (full-screen WebView over the
   app, only zatca.gov.sa / maps.address.gov.sa, injects `assets/app/look.js` on every page finish) → `window.__zodLook(obj|null)`;
   iPhone opens a new tab `<url>#zodlook=<q>` and the user script (now also `@match` zatca.gov.sa and maps.address.gov.sa; the person
   may have to allow the Userscripts add-on there) answers with `opener.postMessage({zodLook})` (origin checked). Older Android apps:
@@ -497,13 +501,15 @@ were linked with no check (21 already on another item, 8 scanned for two items, 
     «2194 سوق غراب» (building + street), «8376» (additional no.), «حي العزيزية», «جدة», «منطقة مكة المكرمة», «23334». Not found = «لم يتم
     العثور على نتائج». The paid API (apina.address.gov.sa, free tier 100 calls a month, needs the owner's national ID to sign up) is
     not used.
-  - Tested on the stand-in (`b24/look24.js` 27: copies of the card and the ZATCA form, answer shapes guessed, app form, iPhone tab
+  - Tested on the stand-in (`b24/look24.js` 33, CR search included: copies of the card and the ZATCA form, answer shapes guessed, app form, iPhone tab
     message). **Not on a phone; ZATCA's answer never read for real.**
 - Workflow: `workflow_dispatch` input `publish` (default false); a manual run publishes a release only with it on. Build 24 compiled
   on GitHub twice (runs 24, 25), nothing published.
 - Tested on the stand-in (session scratchpad `b24/ui24.js` 31 checks: groups, menu, back, swipes, reader bridge, refusals, undo,
   link saved + event, rights off/on, name edit, delete, nonstop count, camera closing, message, minimum version, English;
-  `b24/lock23.js` 45; iPhone reader `b24/ios/t.js` 8 with a drawn barcode as the camera). **Not on a real phone yet.**
+  `b24/lock23.js` 45; iPhone reader `b24/ios/t.js` 8 with a drawn barcode as the camera). ui24's minimum-version check sets `minv`
+  only on the phone, so a hub sync that lands first clears it (flaky: 30/31 on 26/12); `b24/e2e24.js` sets it through the hub: 15/15.
+  **Not on a real phone yet.**
 
 ## iPhone version (free, in Safari; first built 2026-12-10, version 1.0.0)
 The owner asked for iPhones without Apple's $99 a year. `iphone/` holds the same screens as one user script for
