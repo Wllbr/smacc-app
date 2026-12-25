@@ -1443,6 +1443,31 @@
      the PC to add a customer while invoicing: SMACC gives the code, checks the VAT number and the national
      address, and makes the customer's account. SMACC does not stop a second customer with the same VAT
      number (its setting is off), so the app looks for the same mobile / VAT / CR / name first. */
+  /* ---------- build 24: a new customer's name from ZATCA's VAT check, the address from the National Address map ----------
+     Owner 26/12/2026: "use the tax payer look up to fill up the name using the vat number and the free short address method",
+     then "cant we use the free national address map instead?". Both are free public pages (no key). The page opens over the
+     app (Android: WebLook.kt; iPhone: a new tab, read by the user script), look.js reads it and the person presses «استخدم».
+     ZATCA's page has a terms box and a Google check: the person ticks it and presses ZATCA's «إرسال» themselves. */
+  var LOOK_URL = {
+    zatca: function () { return 'https://zatca.gov.sa/ar/eServices/Pages/TaxpayerLookup.aspx'; },
+    naddr: function (q) { return 'https://maps.address.gov.sa/?search=' + q + '&component=' + q + '&lang=ar'; }
+  };
+  var lookCb = null;
+  window.__zodLook = function (r) { var cb = lookCb; lookCb = null; if (cb) cb(r && typeof r === 'object' ? r : null); };
+  window.addEventListener('message', function (e) {   // iPhone: the tab with the public page answers
+    if (!/^https:\/\/(zatca\.gov\.sa|maps\.address\.gov\.sa)$/.test(e.origin) || !e.data || typeof e.data !== 'object' || !e.data.zodLook) return;
+    window.__zodLook(e.data.zodLook);
+  });
+  function lookOpen(kind, q, cb) {
+    lookCb = function (r) { cb(r && r.kind === kind && r.q === q ? r : null); };
+    if (APP && APP.lookOpen && !IOS) { APP.lookOpen(kind, q); return; }
+    /* iPhone (the user script sends the reading back), or an Android app older than build 24 (the page only) */
+    if (!window.open(LOOK_URL[kind](q) + '#zodlook=' + q, '_blank')) toast(L('اسمح بفتح النوافذ ثم حاول مرة أخرى', 'Allow pop-ups, then try again'), 4000);
+    else if (IOS) toast(L('إذا لم تُملأ البيانات تلقائياً: اسمح لإضافة Userscripts بالعمل على هذا الموقع.', 'If nothing is filled in: allow the Userscripts add-on on that site.'), 5000);
+  }
+  function shortAddr(v) { return latin(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  var cleanTxt = function (v, n) { return String(v == null ? '' : v).replace(/[<>\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n || 100); };
+
   function newCustSheet(pre, done, msg) {
     openSheet(function (p) {
       var f = {}, t = latin(pre.text || '').trim();
@@ -1457,10 +1482,43 @@
       };
       add(p, el('h3', null, L('عميل جديد', 'New customer')));
       if (msg) p.appendChild(note('bad', msg));
+      var zBtn = el('button', 'btn ghost', '🔎 ' + L('الاسم من هيئة الزكاة (بالرقم الضريبي)', 'Name from ZATCA (by VAT number)'));
+      zBtn.type = 'button';
+      zBtn.className += ' look-z';
       add(p, mkIn('name', L('اسم العميل *', 'Customer name *')), mkIn('phone', L('الجوال *', 'Mobile *'), true),
-        mkIn('vat', L('الرقم الضريبي (15 رقماً)', 'VAT number (15 digits)'), true), mkIn('cr', L('السجل التجاري', 'CR number'), true));
+        mkIn('vat', L('الرقم الضريبي (15 رقماً)', 'VAT number (15 digits)'), true), zBtn, mkIn('cr', L('السجل التجاري', 'CR number'), true));
+      zBtn.addEventListener('click', function () {
+        var v = latin(f.vat.value).replace(/[^\d]/g, '');
+        if (!/^3\d{13}3$/.test(v)) { toast(L('اكتب الرقم الضريبي أولاً: 15 رقماً يبدأ وينتهي بـ 3', 'Type the VAT number first: 15 digits starting and ending with 3'), 3500); f.vat.focus(); return; }
+        lookOpen('zatca', v, function (r) {
+          var nm = r && cleanTxt(r.name, 150);
+          if (!nm) return;
+          var old = f.name.value.trim();
+          f.name.value = nm;
+          toast(old && old !== nm ? L('وُضع الاسم المسجل لدى الهيئة بدل: ', 'Put the name registered with ZATCA instead of: ') + old : L('وُضع الاسم المسجل لدى الهيئة', 'Put the name registered with ZATCA'), 4000);
+        });
+      });
       var addr = el('div');
+      var sa = el('input');
+      sa.type = 'text'; sa.dir = 'ltr'; sa.maxLength = 12; sa.autocapitalize = 'characters'; sa.placeholder = 'JCZB2194'; sa.className = 'look-sa';
+      var saBtn = el('button', 'btn ghost', '📍 ' + L('املأ العنوان من خريطة العنوان الوطني', 'Fill from the National Address map'));
+      saBtn.type = 'button';
+      saBtn.className += ' look-n';
+      saBtn.addEventListener('click', function () {
+        var v = shortAddr(sa.value);
+        if (!/^[A-Z]{4}\d{4}$/.test(v)) { toast(L('العنوان المختصر 4 حروف و4 أرقام، مثل JCZB2194', 'The short address is 4 letters and 4 digits, like JCZB2194'), 3500); sa.focus(); return; }
+        sa.value = v;
+        lookOpen('naddr', v, function (r) {
+          var a = r && r.addr;
+          if (!a) return;
+          var put = function (k, val, digits) { val = digits ? String(val || '').replace(/[^\d]/g, '') : cleanTxt(val, 60); if (val) f[k].value = val; };
+          put('city', a.city); put('district', a.district); put('street', a.street);
+          put('building', a.building, 1); put('addNo', a.addNo, 1); put('postal', a.postal, 1);
+          toast(L('وُضع العنوان من خريطة العنوان الوطني. راجعه قبل الحفظ.', 'Address put from the National Address map. Check it before saving.'), 4000);
+        });
+      });
       add(addr, el('h2', null, L('العنوان الوطني (مطلوب للفاتورة الضريبية)', 'National address (needed for a tax invoice)')),
+        field(L('العنوان المختصر (4 حروف و4 أرقام)', 'Short address (4 letters, 4 digits)'), sa), saBtn,
         mkIn('city', L('المدينة', 'City')), mkIn('district', L('الحي', 'District')), mkIn('street', L('الشارع', 'Street')),
         add(el('div', 'row2'), mkIn('building', L('رقم المبنى', 'Building no.'), true), mkIn('addNo', L('الرقم الإضافي', 'Additional no.'), true)),
         mkIn('postal', L('الرمز البريدي (5 أرقام)', 'Postal code (5 digits)'), true));

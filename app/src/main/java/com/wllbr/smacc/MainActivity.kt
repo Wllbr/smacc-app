@@ -124,6 +124,7 @@ class MainActivity : AppCompatActivity() {
         try { camPerm.launch(Manifest.permission.CAMERA) } catch (e: Exception) { afterCam = null; f(false) }
     }
     private var scanner: Scanner? = null
+    private var look: WebLook? = null
 
     private fun startPhoto(): Boolean {
         if (hasCam()) return launchPhoto()
@@ -206,6 +207,8 @@ class MainActivity : AppCompatActivity() {
         main.removeCallbacksAndMessages(null)
         scanner?.close(false)
         scanner = null
+        look?.close()
+        look = null
         dropPrintView()
         webs.forEach { it.destroy() }
         webs.clear()
@@ -634,6 +637,21 @@ class MainActivity : AppCompatActivity() {
         /** the page needs the screen (a window, a list to pick from): the reader closes, ('', false) goes back */
         @JavascriptInterface
         fun scanStop() { runOnUiThread { if (isAppPage(w)) scanner?.close(true) } }
+
+        /** Build 24: a new customer's name from ZATCA's VAT check (kind "zatca", q = VAT number) or the national address from
+         *  the National Address map (kind "naddr", q = short address), in WebLook over the app. What the person accepted goes
+         *  back through window.__zodLook(object); null = closed without it (or it could not open). */
+        @JavascriptInterface
+        fun lookOpen(kind: String, q: String) {
+            runOnUiThread {
+                if (!isAppPage(w)) return@runOnUiThread
+                fun back(json: String) { if (webs.contains(w)) w.evaluateJavascript("window.__zodLook&&window.__zodLook(${if (json.isEmpty()) "null" else json})", null) }
+                look?.close()
+                val lk = WebLook(this@MainActivity, kind, q) { json -> look = null; back(json) }
+                look = lk
+                if (!lk.start()) { look = null; back("") }
+            }
+        }
 
         /** the new app's download page, in the phone's browser (only this repo's releases) */
         @JavascriptInterface

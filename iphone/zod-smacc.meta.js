@@ -4,6 +4,8 @@
 // @version      1.0.7
 // @description  ZOD SMACC app for iPhone: open https://sa5.smacc.com/zod-app/
 // @match        https://*.smacc.com/*
+// @match        https://zatca.gov.sa/*
+// @match        https://maps.address.gov.sa/*
 // @run-at       document-start
 // @inject-into  page
 // @noframes
