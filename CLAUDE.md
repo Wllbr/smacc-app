@@ -442,7 +442,11 @@ will just the app need to be updated".
   manager, approval or subscription word, reinstall of a stopped user locked at once and the owner's log says why).
   **Not on a real phone yet.**
 
-## Build 24 / iPhone 1.0.7 (2026-12-26, branch `build24`, NOT released yet): new reader, safer barcodes, names, side menu
+## Build 24 / iPhone 1.0.7 (2026-12-26): new reader, safer barcodes, names, side menu, customer fill from ZATCA / the map
+**RELEASED 26/12/2026** (owner: "Release both"): build24 fast-forwarded into `native-invoice-view-signin` (c01c2dd), GitHub run 27
+with publish → release `build-27` = latest (versionCode 27, "1.0.27": the build number is GitHub's run counter, runs 24-26 were test
+compiles); iPhone 1.0.7 went out with the same push. The hub + dashboard tools went live first (Vercel production
+dpl_4kwPo6XvaDDCzfyuf8mssPGT9Huw; rollback dpl_6nxptaMWJ1VbWNs8RDwQsn5keuMF). For the dashboard's «أقل إصدار» use 27, not 24.
 Owner 25/12/2026: "IT DOESNT SCAN PROPERLY ITS TOO QUICK AND SOMETIME I HAVE TO SCAN TWICE ... CAUSE IT CHOOSE WRONG NUMBERS",
 "UPDATE THE UI ... EASY TO ACCESS OTHER STUFF LIKE A SIDESWIPE", "EDIT NAMES AND DELETE WRONG BARCODES THROUGH THE APP"; then
 "That will drain the battery if the camera is always on so make that as an option to toggle". In the 24-25/12 counts 393 barcodes
