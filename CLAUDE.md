@@ -442,6 +442,48 @@ will just the app need to be updated".
   manager, approval or subscription word, reinstall of a stopped user locked at once and the owner's log says why).
   **Not on a real phone yet.**
 
+## Build 24 / iPhone 1.0.7 (2026-12-26, branch `build24`, NOT released yet): new reader, safer barcodes, names, side menu
+Owner 25/12/2026: "IT DOESNT SCAN PROPERLY ITS TOO QUICK AND SOMETIME I HAVE TO SCAN TWICE ... CAUSE IT CHOOSE WRONG NUMBERS",
+"UPDATE THE UI ... EASY TO ACCESS OTHER STUFF LIKE A SIDESWIPE", "EDIT NAMES AND DELETE WRONG BARCODES THROUGH THE APP"; then
+"That will drain the battery if the camera is always on so make that as an option to toggle". In the 24-25/12 counts 393 barcodes
+were linked with no check (21 already on another item, 8 scanned for two items, 13 bad check digit, 1 item-code label).
+- **Reader** (Android `Scanner.kt`, CameraX 1.3.4 + ML Kit barcode-scanning 17.3.0; iPhone `iphone/scan.js`): only the barcode
+  inside the aim box, product types only (EAN-13/8, UPC-A/E, Code 128, Code 39), check digit, value `^[A-Za-z0-9/-]{3,40}$`,
+  the same number in 3 frames. Beep + buzz. Torch, tap to focus. Bridge `ZodAndroid.scanX(json {title, more})` → results in
+  `window.__scanned2(code, more)` ('' + false = closed); `scanNote(text)` = a line under the camera; `scanStop()`; the old
+  `scan()` (Google's scanner) stays for older paths. CAMERA permission is asked now (also before the photo button: with
+  CAMERA in the manifest ACTION_IMAGE_CAPTURE needs it).
+  - **«مسح متواصل»** switch on the camera screen, off by default, saved per phone (Android pref `scan_more`, iPhone
+    `zodapp|iphone|more`); offered only where it makes sense (invoice add-items, count). The same number again only after it left
+    the box or 2.5 s; 60 s without a number closes the camera. app.js `scanHold()` closes it whenever the next step needs the
+    screen (a window, a pick list, an unknown number); count quick mode shows «name · count» under the camera.
+- **Barcode safety** (`barcodeBox` `put()`): a bad check digit is refused ("scan it again"); SMACC is searched first: already on
+  this item = note; another item's code label or a barcode on another item = not linked, that item named, «عُدّ ذلك الصنف بدلاً منه» /
+  «افتح ذلك الصنف» (+ delete it there, with the right); free = linked after 3 s with the item name shown large and «تراجع».
+  `bcLink` refuses bad check digits too; `bcRun` still checks SMACC again before saving.
+- **Name edit and barcode delete** (only when the owner allows it per phone on the dashboard: hub `x.nm`, `x.bx`, default off; also
+  item card right and SMACC's تحديث button): «✎ تعديل الاسم» in the item window, «حذف باركود خطأ» list in the barcode box (asks
+  first). Queue `zodapp|nmq`, run by `bcRun` after barcode links. form.js `F.icSetName(code, name, {dry})` (item card edit → name
+  box → SMACC's Save, read back by its item search) and `F.icDelBarcode(code, bc, {dry})` (units tab → barcode button →
+  `.DeleteIcon` → `#deleteConfirmation` «نعم» = SMACC's `DeleteItemCardCode` at once, then Cancel and read back).
+  Dry runs on the live SMACC 26/12/2026 (Chrome, item 020003, SMACC's save/delete calls blocked as a safety net): name typed and
+  accepted then cancelled; delete reached SMACC's «هل انت متأكد انك تريد الحذف؟» and «لا»; barcode still there. **The real
+  Save / نعم has never been pressed.**
+- **Change log to the office**: `zodapp|evq` (max 300) events `{t: bca|bcd|bcx|nm|lbl, at, code, name, bc, old, nw, oc, on, who, u,
+  cnt}` sent in `sync` (`ev`, first 60; answer `evok`), also every 30 min while events wait. Hub keeps them (ev.json) for the
+  dashboard tab «الباركود والأسماء».
+- **Owner message + minimum version**: `sync` returns `msg {id,t,to}` (banner on home, ✕ = gone for good) and `minv`: an Android
+  build below it is locked with «يجب تحديث التطبيق» + «تنزيل التحديث» (`ZodAndroid.openUpdate()` = latest APK; `build()` =
+  versionCode). iPhones are never locked by `minv` (they update by themselves).
+- **New look**: ☰ in the bar + side menu (`openDrawer`, groups البيع / المخزون / المشتريات / العملاء والتقارير, Settings, version); the
+  settings tab is «المزيد» (opens the menu); swipes on the content move between tabs (RTL: finger to the right = next), past the
+  ends they open the menu; phone back closes the menu first. Home tiles in the same groups, bigger buttons.
+- Workflow: `workflow_dispatch` input `publish` (default false); a manual run publishes a release only with it on. Build 24 compiled
+  on GitHub twice (runs 24, 25), nothing published.
+- Tested on the stand-in (session scratchpad `b24/ui24.js` 31 checks: groups, menu, back, swipes, reader bridge, refusals, undo,
+  link saved + event, rights off/on, name edit, delete, nonstop count, camera closing, message, minimum version, English;
+  `b24/lock23.js` 45; iPhone reader `b24/ios/t.js` 8 with a drawn barcode as the camera). **Not on a real phone yet.**
+
 ## iPhone version (free, in Safari; first built 2026-12-10, version 1.0.0)
 The owner asked for iPhones without Apple's $99 a year. `iphone/` holds the same screens as one user script for
 Safari's free "Userscripts" add-on. **Never run on a real iPhone or the real SMACC yet**: tested in Chromium at
