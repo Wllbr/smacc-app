@@ -1,9 +1,11 @@
 package com.wllbr.smacc
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
@@ -44,6 +46,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -105,7 +108,35 @@ class MainActivity : AppCompatActivity() {
         fileCallback = null
     }
 
-    private fun startPhoto(): Boolean = try {
+    // build 24: the app's own barcode reader needs the camera permission. Once CAMERA is in the manifest, Android also
+    // wants it for "take a photo" (ACTION_IMAGE_CAPTURE throws SecurityException without it), so both ask first.
+    private var afterCam: ((Boolean) -> Unit)? = null
+    private val camPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val f = afterCam
+        afterCam = null
+        f?.invoke(ok)
+    }
+    private fun hasCam() = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    private fun withCam(f: (Boolean) -> Unit) {
+        if (hasCam()) { f(true); return }
+        afterCam?.invoke(false)
+        afterCam = f
+        try { camPerm.launch(Manifest.permission.CAMERA) } catch (e: Exception) { afterCam = null; f(false) }
+    }
+    private var scanner: Scanner? = null
+
+    private fun startPhoto(): Boolean {
+        if (hasCam()) return launchPhoto()
+        withCam { ok ->
+            if (!(ok && launchPhoto())) {   // no camera permission: the usual picker (gallery)
+                fileCallback?.onReceiveValue(null)
+                fileCallback = null
+            }
+        }
+        return true
+    }
+
+    private fun launchPhoto(): Boolean = try {
         val d = java.io.File(cacheDir, "photo")
         d.mkdirs()
         d.listFiles()?.forEach { it.delete() }
@@ -173,6 +204,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        scanner?.close(false)
+        scanner = null
         dropPrintView()
         webs.forEach { it.destroy() }
         webs.clear()
@@ -569,6 +602,38 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) { toast(getString(R.string.scan_failed)); back("") }
             }
         }
+
+        /** Build 24: the app's own reader (Scanner.kt). opts = JSON { title, more (the nonstop switch may be shown) }.
+         *  Each number goes back through window.__scanned2(code, more): more = true while the camera stays open;
+         *  ('', false) = closed. No camera permission, or no camera: Google's scanner as before (scan()). */
+        @JavascriptInterface
+        fun scanX(opts: String) {
+            runOnUiThread {
+                if (!isAppPage(w)) return@runOnUiThread
+                val o = try { JSONObject(opts) } catch (e: Exception) { JSONObject() }
+                fun back(code: String, more: Boolean) {
+                    if (webs.contains(w)) w.evaluateJavascript("window.__scanned2?window.__scanned2(${JSONObject.quote(code)},$more):(window.__scanned&&window.__scanned(${JSONObject.quote(code)}))", null)
+                }
+                scanner?.close(false)
+                scanner = null
+                withCam { ok ->
+                    if (!ok) { scan(); return@withCam }
+                    val sc = Scanner(this@MainActivity, o.optString("title", ""), o.optBoolean("more", false),
+                        { code, more -> if (!more) scanner = null; back(code, more) },
+                        { scanner = null; scan() })
+                    scanner = sc
+                    sc.start()
+                }
+            }
+        }
+
+        /** a short line under the reader (the item just counted, its count) */
+        @JavascriptInterface
+        fun scanNote(text: String) { runOnUiThread { scanner?.say(text.take(120)) } }
+
+        /** the app's build number (versionCode): the hub can ask for a newer one */
+        @JavascriptInterface
+        fun build(): Int = try { packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt() } catch (e: Exception) { 0 }
 
         @JavascriptInterface
         fun setRecording(on: Boolean) { runOnUiThread { if (prefs.getBoolean("rec", false) != on) toggleRecording() } }

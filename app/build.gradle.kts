@@ -51,4 +51,10 @@ dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.security:security-crypto:1.0.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // build 24: the app's own barcode reader (Scanner.kt): CameraX + ML Kit's barcode model inside the app (works offline)
+    implementation("androidx.camera:camera-core:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 }

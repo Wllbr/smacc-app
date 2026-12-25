@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths-ignore: ["**.md"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish as the latest release (phones download it)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -39,6 +44,7 @@ jobs:
           path: ZOD-SMACC.apk
 
       - name: Publish as the latest release
+        if: github.event_name == 'push' || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
