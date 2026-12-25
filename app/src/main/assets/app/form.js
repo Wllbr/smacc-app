@@ -818,6 +818,137 @@ window.ZodForm = (function () {
       return { ok: false, unsure: true, auth: r.auth, msg: r.msg || r.notes || 'no answer from SMACC' };
     };
 
+    async function icReadCodes(code) {   // SMACC's barcodes of the item now (null = no answer)
+      try {
+        var res = await fetch('/Inventory/ItemCardMasterPage.aspx/GetItemCardCodesExtendedByItemCode', {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: "{ 'itemCode' : '" + String(code).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'}"
+        });
+        var j = res.ok ? await res.json() : null, a = j && j.d ? JSON.parse(j.d) : [];
+        return (Array.isArray(a) ? a : []).map(function (x) { return clean(x.ItemCardCode); }).filter(Boolean);
+      } catch (e) { return null; }
+    }
+    async function icReadName(code) {   // the item's name in SMACC now, from its own item search (null = no answer)
+      try {
+        var res = await fetch('/WebServices/CommonWebService.asmx/AutoCompleteSmartCodeNameSearch', {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: "{'codeOrName':'" + btoa(encodeURIComponent(code)) + "','isExact':'True','itemType':'1', 'onlyBaseItemCode':'False','isSizeColorParent':'False','isProductionCall':'False','appendSalesPriceAndStock':'false','warehouseCode':''}"
+        });
+        var j = res.ok ? await res.json() : null, a = j ? j.d : null;
+        if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = []; } }
+        var row = (Array.isArray(a) ? a : []).map(function (x) { return String(x).split('<-|->'); }).filter(function (x) { return clean(x[0]) === String(code); })[0];
+        return row ? clean(row[1]) : null;
+      } catch (e) { return null; }
+    }
+
+    /* ---------- item card: the item's name (build 24) ----------
+       Owner 25/12/2026: "we should be able to edit names ... through the app". The same way as a barcode: open the item,
+       تحديث, SMACC's own name box (#cpBulk_cpForm_ItemName), SMACC's own Save, then the name read back from SMACC's
+       item search. Only the main (Arabic) name; SMACC's other-language names are left as they are. */
+    F.icSetName = async function (code, name, opt) {
+      opt = opt || {};
+      await F.ready; need();
+      code = String(code); name = clean(name);
+      var before = F.msgs.length;
+      if (!name) return { ok: false, msg: 'no name' };
+      if (!await F.icLoad(code)) return { ok: false, msg: msgsSince(before) || 'SMACC did not open the item' };
+      if ($('#cpBulk_cpForm_SubItemSupport').is(':checked')) return { ok: false, msg: 'this is a category, not an item' };
+      var box0 = $('#cpBulk_cpForm_ItemName');
+      if (!box0.length) return { ok: false, msg: 'SMACC\'s name box is not there' };
+      var old = clean(box0.val());
+      if (old === name) return { ok: true, already: true, old: old };
+      var up = firstVisible('.btnUpdate1');
+      if (!up) return { ok: false, msg: 'no edit button: this login may not change items' };
+      up.click();
+      if (!await waitFor(editing, 10000)) return { ok: false, msg: msgsSince(before) || 'SMACC did not open the item for changes' };
+      await settle();
+      var stop = async function (m) { var t = msgsSince(before); await F.cancel(); return { ok: false, msg: t || m }; };
+      var box = $('#cpBulk_cpForm_ItemName');
+      if (!box.length || box.prop('disabled') || box.prop('readonly')) return stop('SMACC\'s name box is locked');
+      var max = Number(box.attr('maxlength')) || 0;
+      if (max > 0 && name.length > max) return stop('the name is longer than SMACC takes (' + max + ')');
+      box.focus().val(name).trigger('input').change().blur();   // SMACC's own checks on leaving the box
+      await sleep(300); await settle();
+      if (clean($('#cpBulk_cpForm_ItemName').val()) !== name || /Textbox_EntryError/.test(box[0].className)) return stop(msgsSince(before) || 'SMACC did not accept the name');
+      if (opt.dry) { await F.cancel(); return { ok: true, dry: true, old: old, msg: msgsSince(before) }; }
+      if (O.quiet) await O.quiet(10000);
+      var r = await F.save(opt.onAsk, { loose: true });
+      await sleep(300); await settle();
+      if (editing()) await F.cancel();
+      var now = await icReadName(code);
+      if (now === name) return { ok: true, old: old, msg: r.notes || '' };
+      if (now === null) return { ok: false, unsure: true, auth: r.auth, old: old, msg: r.msg || r.notes || 'no answer from SMACC' };
+      return { ok: false, auth: r.auth, old: old, msg: r.msg || r.notes || 'not saved' };
+    };
+
+    /* ---------- item card: delete a wrong barcode (build 24) ----------
+       Owner 25/12/2026: "delete wrong barcodes through the app". SMACC's barcode window (units tab → the unit's barcode
+       button): each saved barcode has a delete mark (.DeleteIcon) that asks «هل انت متأكد انك تريد الحذف؟» (نعم / لا) in
+       #deleteConfirmation; نعم deletes it on SMACC's server at once (DeleteItemCardCode { itemCode, itemCardCode }, read on
+       SMACC's page 25/12/2026) and SMACC says «تمت العمليه بنجاح». No item Save is needed: the item is then left with
+       SMACC's Cancel and the barcodes read back. opt.dry stops at «لا» (nothing deleted). */
+    F.icDelBarcode = async function (code, bc, opt) {
+      opt = opt || {};
+      await F.ready; need();
+      code = String(code); bc = clean(bc);
+      var before = F.msgs.length;
+      if (!await F.icLoad(code)) return { ok: false, msg: msgsSince(before) || 'SMACC did not open the item' };
+      if (!icRow(1).length) return { ok: false, msg: 'the item has no unit' };
+      var same = function (x) { return clean(x).toLowerCase() === bc.toLowerCase(); };
+      if (!F.icBarcodes().some(same)) {
+        var now0 = await icReadCodes(code);
+        if (now0 && !now0.some(same)) return { ok: true, gone: true };
+      }
+      var up = firstVisible('.btnUpdate1');
+      if (!up) return { ok: false, msg: 'no edit button: this login may not change items' };
+      up.click();
+      if (!await waitFor(editing, 10000)) return { ok: false, msg: msgsSince(before) || 'SMACC did not open the item for changes' };
+      await settle();
+      var mo = null;
+      var shut = async function () {   // SMACC's own الغاء in its window, then its Cancel
+        try { if (mo && mo.classList.contains('in')) { var cb = mo.querySelector('#btnCancelDialog'); if (cb) cb.click(); await sleep(400); } } catch (e) { /* ignore */ }
+        await F.cancel();
+      };
+      var stop = async function (m) { await shut(); return { ok: false, msg: msgsSince(before) || m }; };
+      $('a[href="#tabUnits"]').click();
+      await sleep(600);
+      var b = icRow(1).find('.AddViewBarCode')[0];
+      if (!vis(b) || b.disabled) return stop('SMACC\'s barcode button is not there');
+      b.click();
+      mo = await waitFor(function () { var m = d.getElementById('BarCodeModal'); return m && m.classList.contains('in') ? m : null; }, 4000);
+      if (!mo) return stop('SMACC did not open its barcode window');
+      await sleep(300);
+      var row = Array.prototype.filter.call(mo.querySelectorAll('#BarCodeTable tbody tr'), function (tr) {
+        var i = tr.querySelector('input.AllowForwardSlashChar');
+        return i && same(i.value);
+      })[0];
+      if (!row) return stop('SMACC\'s barcode window does not have this barcode');
+      var del = row.querySelector('.DeleteIcon');
+      if (!vis(del)) return stop('SMACC\'s delete mark is not there');
+      del.click();
+      var dc = await waitFor(function () { var m = d.getElementById('deleteConfirmation'); return m && m.classList.contains('in') ? m : null; }, 3000);
+      if (!dc) return stop('SMACC did not ask to confirm the delete');
+      var btn = function (t) { return Array.prototype.filter.call(dc.querySelectorAll('button, input[type=button], a.btn'), function (x) { return vis(x) && clean(x.value || x.textContent) === t; })[0]; };
+      var yes = btn('نعم'), no = btn('لا');
+      if (!yes || !no) { if (no) no.click(); return stop('SMACC\'s confirm buttons are not there'); }
+      if (opt.dry) {
+        no.click();
+        await waitFor(function () { return !dc.classList.contains('in'); }, 3000);
+        await shut();
+        return { ok: true, dry: true, msg: msgsSince(before) };
+      }
+      if (O.quiet) await O.quiet(10000);
+      var m0 = F.msgs.length;
+      yes.click();   // SMACC deletes it on its server now
+      await waitFor(function () { return F.msgs.slice(m0).some(function (m) { return /تمت العمليه بنجاح|success/i.test(m.text) || m.color === 'Red'; }); }, 8000);
+      await sleep(300);
+      await shut();
+      var now = await icReadCodes(code);
+      if (now && !now.some(same)) return { ok: true, msg: '' };
+      if (now === null) return { ok: false, unsure: true, msg: msgsSince(before) || 'no answer from SMACC' };
+      return { ok: false, msg: msgsSince(before) || 'not deleted' };
+    };
+
     /* ---------- item card: the item's picture ----------
        SMACC's item card has one picture: its file box (.FileUpload1, under the picture) checks the file (jpg, png,
        gif, bmp…; over 100 KB refused; 10–100 KB "will be made smaller" question; up to 10 KB taken at once), shows

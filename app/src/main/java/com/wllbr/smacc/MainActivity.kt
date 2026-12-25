@@ -631,6 +631,14 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun scanNote(text: String) { runOnUiThread { scanner?.say(text.take(120)) } }
 
+        /** the page needs the screen (a window, a list to pick from): the reader closes, ('', false) goes back */
+        @JavascriptInterface
+        fun scanStop() { runOnUiThread { if (isAppPage(w)) scanner?.close(true) } }
+
+        /** the new app's download page, in the phone's browser (only this repo's releases) */
+        @JavascriptInterface
+        fun openUpdate() { runOnUiThread { openExternal("https://github.com/Wllbr/smacc-app/releases/latest/download/ZOD-SMACC.apk") } }
+
         /** the app's build number (versionCode): the hub can ask for a newer one */
         @JavascriptInterface
         fun build(): Int = try { packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt() } catch (e: Exception) { 0 }

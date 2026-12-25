@@ -237,11 +237,13 @@ var ZodScan = (function () {
   /* ---------- the camera screen ---------- */
   var T = {
     ar: { hint: 'ضع الباركود داخل الإطار', close: 'إلغاء', light: 'الإضاءة', lens: 'تبديل العدسة', wait: 'جارٍ فتح الكاميرا…',
+      more: 'مسح متواصل', moreOn: 'الكاميرا تبقى مفتوحة للصنف التالي', moreOff: 'تُغلق الكاميرا بعد كل مسح', idle: 'أُغلقت الكاميرا لتوفير البطارية',
       no: 'لم يُسمح بالكاميرا. من زر الصفحة بجانب العنوان في Safari: إعدادات الموقع ← الكاميرا ← السماح، ثم حاول مرة أخرى.', none: 'تعذر فتح الكاميرا: ' },
     en: { hint: 'Put the barcode inside the frame', close: 'Cancel', light: 'Light', lens: 'Switch lens', wait: 'Opening the camera…',
+      more: 'Nonstop scanning', moreOn: 'The camera stays open for the next item', moreOff: 'The camera closes after each scan', idle: 'Camera closed to save the battery',
       no: 'The camera is not allowed. From the page button next to the address in Safari: Website Settings → Camera → Allow, then try again.', none: 'Could not open the camera: ' }
   };
-  var LENS = 'zodapp|iphone|lens', stream = null, keepT = 0, box = null, run = 0, audio = null;
+  var LENS = 'zodapp|iphone|lens', MORE = 'zodapp|iphone|more', stream = null, keepT = 0, box = null, run = 0, audio = null;
   function drop() { clearTimeout(keepT); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
   document.addEventListener('visibilitychange', function () { if (document.hidden) { drop(); if (box) box.__end(''); } });
   function lens(v) { try { if (v === undefined) return localStorage.getItem(LENS) || ''; localStorage.setItem(LENS, v); } catch (e) { /* ignore */ } return ''; }
@@ -266,10 +268,15 @@ var ZodScan = (function () {
     } catch (e) { /* no sound */ }
   }
   function mk(tag, cls, text) { var e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; }
-  /* o: { lang, done(code) } - done('') when closed without a barcode */
+  function flash(x) { var d = mk('div', 'zscan-t', x); document.body.appendChild(d); setTimeout(function () { d.remove(); }, 3500); }
+  function moreOn(v) { try { if (v === undefined) return localStorage.getItem(MORE) === '1'; localStorage.setItem(MORE, v ? '1' : '0'); } catch (e) { /* ignore */ } return false; }
+  /* o: { lang, title, more, done(code, more) } - done('', false) when closed without a barcode.
+     Build 24: o.more = the screen may keep the camera open (the «مسح متواصل» switch, off unless turned on; saved on this
+     iPhone): each number comes as done(code, true), the same number again only after it left the frame or 2.5 s,
+     60 s without a number closes it. */
   function open(o) {
     if (box) box.__end('');
-    var t = T[o.lang === 'en' ? 'en' : 'ar'], my = ++run, over = false;
+    var t = T[o.lang === 'en' ? 'en' : 'ar'], my = ++run, over = false, nonstop = !!o.more && moreOn(), lastC = '', lastT = 0, lastSeen = 0, idleT = 0;
     try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.resume) audio.resume(); } catch (e) { audio = null; }
     box = mk('div', 'zscan');
     box.dir = o.lang === 'en' ? 'ltr' : 'rtl';
@@ -279,19 +286,32 @@ var ZodScan = (function () {
     bLight.style.display = bLens.style.display = 'none';
     [bLens, bLight, bClose].forEach(function (b) { b.type = 'button'; bar.appendChild(b); });
     [video, frame, msg, bar].forEach(function (e) { box.appendChild(e); });
+    var note = mk('div', 'zscan-n');
+    box.appendChild(note);
+    if (o.more) {
+      var sw = mk('label', 'zscan-s'), cb = document.createElement('input'), st = mk('span', '', t.more), sub = mk('small', '', nonstop ? t.moreOn : t.moreOff);
+      cb.type = 'checkbox'; cb.checked = nonstop;
+      cb.addEventListener('change', function () { nonstop = cb.checked; moreOn(nonstop); sub.textContent = nonstop ? t.moreOn : t.moreOff; idle(); });
+      st.appendChild(sub); sw.appendChild(cb); sw.appendChild(st);
+      box.appendChild(sw);
+    }
+    function idle() { clearTimeout(idleT); if (nonstop) idleT = setTimeout(function () { if (!over) { end(''); flash(t.idle); } }, 60000); }
     document.body.appendChild(box);
     function end(code) {
       if (over) return;
       over = true;
       run++;
+      clearTimeout(idleT);
       video.srcObject = null;
       if (box) box.remove();
       box = null;
       clearTimeout(keepT);
       keepT = setTimeout(drop, 20000);
-      o.done(code);
+      o.done(code, false);
     }
     box.__end = end;
+    box.__note = function (x) { note.textContent = String(x || ''); note.style.display = x ? '' : 'none'; };
+    box.__note('');
     bClose.addEventListener('click', function () { end(''); });
     var cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true }), zoom = 1, n = 0, seen = {};
     function look() {
@@ -311,13 +331,28 @@ var ZodScan = (function () {
           var d = cx.getImageData(0, 0, W, H).data, g = new Uint8Array(W * H);
           for (var i = 0, p = 0; i < g.length; i++, p += 4) g[i] = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8;
           var got = decode(g, W, H, 21, ++n % 3 === 0), now = Date.now();
-          for (var c in got) { var s = seen[c] || (seen[c] = { v: 0, f: 0 }); s.v += got[c][0]; s.f++; s.t = now; s.k = got[c][1]; }
+          for (var c in got) {
+            if (!/^[A-Za-z0-9\/-]{3,40}$/.test(c)) continue;   // what SMACC takes as a barcode
+            if (c === lastC) { lastSeen = now; continue; }   // nonstop: the number just taken, still in the frame
+            var s = seen[c] || (seen[c] = { v: 0, f: 0 }); s.v += got[c][0]; s.f++; s.t = now; s.k = got[c][1];
+          }
+          if (lastC && now - lastSeen > 700 && now - lastT > 600) lastC = '';   // it left the frame: the same item may be scanned again
+          if (lastC && now - lastT > 2500) lastC = '';
           for (var c2 in seen) {
             if (now - seen[c2].t > 1500) { delete seen[c2]; continue; }
             // the same number on enough lines (a short or check-less code: more, and in two pictures)
             var q = seen[c2], need = q.k === 'ean' || q.k === '128' ? 3 : 6;
             if (q.v >= need && (need === 3 || q.f > 1) && !Object.keys(seen).some(function (z) { return z !== c2 && seen[z].v * 3 > q.v; })) {
-              beep(); frame.classList.add('ok'); end(c2); return;
+              beep();
+              if (nonstop) {
+                lastC = c2; lastT = lastSeen = now; seen = {};
+                frame.classList.add('ok'); setTimeout(function () { frame.classList.remove('ok'); }, 350);
+                try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) { /* none on iPhone */ }
+                idle();
+                o.done(c2, true);
+                break;
+              }
+              frame.classList.add('ok'); end(c2); return;
             }
           }
         }
@@ -330,7 +365,8 @@ var ZodScan = (function () {
         video.srcObject = s;
         var pl = video.play();
         if (pl && pl.catch) pl.catch(function () { /* autoplay attribute does it */ });
-        msg.textContent = t.hint;
+        msg.textContent = o.title || t.hint;
+        idle();
         var tr = s.getVideoTracks()[0], cap = {};
         try { cap = tr.getCapabilities ? tr.getCapabilities() : {}; } catch (e) { cap = {}; }
         if (cap.torch) {
@@ -363,6 +399,8 @@ var ZodScan = (function () {
     start();
     look();
   }
-  return { decode: decode, open: open, stop: drop, _128: C128 };
+  function note(x) { if (box && box.__note) box.__note(x); }
+  function close() { if (box) box.__end(''); }
+  return { decode: decode, open: open, stop: drop, note: note, close: close, _128: C128 };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ZodScan;

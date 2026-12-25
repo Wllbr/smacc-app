@@ -183,6 +183,14 @@ function zodShell(ZOD) {
     setLang: function (l) { lang = l; },
     expectLogin: function () { ses('zodapp|expect', String(now())); },
     scan: function () { ZOD.scan.open({ lang: lang, done: function (code) { if (window.__scanned) window.__scanned(code); } }); },
+    scanX: function (opts) {   // build 24: the app's own reader with the nonstop switch (see scan.js)
+      var o = {}; try { o = JSON.parse(opts) || {}; } catch (e) { o = {}; }
+      ZOD.scan.open({ lang: lang, title: o.title, more: !!o.more, done: function (code, more) {
+        if (window.__scanned2) window.__scanned2(code, !!more); else if (window.__scanned) window.__scanned(code);
+      } });
+    },
+    scanNote: function (text) { ZOD.scan.note(text); },
+    scanStop: function () { ZOD.scan.close(); },
     saveFile: function (name, mime, text) {   // iPhone's share list: Files, WhatsApp, email…
       return shareOut(new File([text], name, { type: mime }));
     },

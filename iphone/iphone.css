@@ -21,3 +21,9 @@ html.ios button, html.ios .tap { touch-action: manipulation; -webkit-touch-callo
 .zscan-b button { flex: 1; min-height: 50px; border: 0; border-radius: 14px; background: rgba(255,255,255,.22); color: #fff; font: inherit; }
 .zscan-b button.on { background: #ffd54f; color: #222; }
 .zscan-b .zscan-x { background: #fff; color: #b71c1c; }
+.zscan-n { position: absolute; left: 20px; right: 20px; bottom: calc(150px + env(safe-area-inset-bottom)); text-align: center; background: rgba(0,0,0,.6); border-radius: 12px; padding: 10px; font-size: 18px; }
+.zscan-s { position: absolute; left: 16px; right: 16px; bottom: calc(86px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,.55); border-radius: 14px; padding: 8px 12px; }
+.zscan-s input { width: 26px; height: 26px; accent-color: #69f0ae; flex: none; }
+.zscan-s span { display: flex; flex-direction: column; }
+.zscan-s small { font-weight: 400; opacity: .8; font-size: 13px; }
+.zscan-t { position: fixed; left: 20px; right: 20px; bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 60; background: #333; color: #fff; border-radius: 12px; padding: 12px; text-align: center; font: 600 15px/1.4 -apple-system, system-ui, sans-serif; }
