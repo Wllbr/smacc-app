@@ -478,6 +478,27 @@ were linked with no check (21 already on another item, 8 scanned for two items, 
 - **New look**: ☰ in the bar + side menu (`openDrawer`, groups البيع / المخزون / المشتريات / العملاء والتقارير, Settings, version); the
   settings tab is «المزيد» (opens the menu); swipes on the content move between tabs (RTL: finger to the right = next), past the
   ends they open the menu; phone back closes the menu first. Home tiles in the same groups, bigger buttons.
+- **New customer from public pages** (owner 26/12/2026: "use the tax payer look up to fill up the name using the vat number and the
+  free short address method", then "cant we use the free national address map instead?"). In `newCustSheet`: «🔎 الاسم من هيئة
+  الزكاة» under the VAT box, and in the address part a «العنوان المختصر» box (4 letters + 4 digits, `shortAddr`) with «📍 املأ العنوان
+  من خريطة العنوان الوطني». `lookOpen(kind, q, cb)`: Android `ZodAndroid.lookOpen(kind, q)` → `WebLook.kt` (full-screen WebView over the
+  app, only zatca.gov.sa / maps.address.gov.sa, injects `assets/app/look.js` on every page finish) → `window.__zodLook(obj|null)`;
+  iPhone opens a new tab `<url>#zodlook=<q>` and the user script (now also `@match` zatca.gov.sa and maps.address.gov.sa; the person
+  may have to allow the Userscripts add-on there) answers with `opener.postMessage({zodLook})` (origin checked). Older Android apps:
+  the page only. Nothing is saved; the person checks and presses SMACC save as before.
+  - ZATCA `https://zatca.gov.sa/ar/eServices/Pages/TaxpayerLookup.aspx` (ASP.NET; Google reCAPTCHA v3 Enterprise; ids end
+    `_ddlType` (hidden select, 3 = الرقم الضريبي, with a custom dropdown button `_ddlType_dropdown`), `_txtNumber`, `_checkBoxAgreement`,
+    `_btnSubmit`, `_LblSearchResult`). look.js sets type 3 + the number; **the person ticks the terms box and presses «إرسال»** (never
+    by script). The answer page was NOT seen (needs a person): look.js reads tables / two-cell rows / "label: value" for a label with
+    اسم/Name inside `LblSearchResult` or around the form, shown only once the number appears as page text; else "select the name" +
+    «استخدم النص المحدد». A low Google score in a WebView may make ZATCA refuse: untested.
+  - Map `https://maps.address.gov.sa/?search=<SA>&component=<SA>&lang=ar` shows the card by itself (no key, no sign-in; also on a
+    first visit under its welcome / location windows). Card (`div[role=presentation]`, read 26/12 for JCZB2194): short address,
+    «2194 سوق غراب» (building + street), «8376» (additional no.), «حي العزيزية», «جدة», «منطقة مكة المكرمة», «23334». Not found = «لم يتم
+    العثور على نتائج». The paid API (apina.address.gov.sa, free tier 100 calls a month, needs the owner's national ID to sign up) is
+    not used.
+  - Tested on the stand-in (`b24/look24.js` 27: copies of the card and the ZATCA form, answer shapes guessed, app form, iPhone tab
+    message). **Not on a phone; ZATCA's answer never read for real.**
 - Workflow: `workflow_dispatch` input `publish` (default false); a manual run publishes a release only with it on. Build 24 compiled
   on GitHub twice (runs 24, 25), nothing published.
 - Tested on the stand-in (session scratchpad `b24/ui24.js` 31 checks: groups, menu, back, swipes, reader bridge, refusals, undo,
