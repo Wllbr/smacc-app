@@ -516,7 +516,11 @@ were linked with no check (21 already on another item, 8 scanned for two items, 
   **Not on a real phone yet.**
 
 ## Build 25 / iPhone 1.0.8 (2026-12-26): new customer filled by itself, no page shown
-**Built, NOT released** (waits for the owner's yes). Owner on the PC add-on 26/12/2026: "I DONT WANT A WEBSITE POPUP EVERYTIME I
+**RELEASED 26/12/2026** (owner: "Release both"): build25 fast-forwarded into `native-invoice-view-signin` (d85d519), GitHub run 29
+with publish → release `build-29` = latest and the only public one (versionCode 29; run 28 was a test compile); build-27 and
+build-23 hidden (draft), old Actions copies deleted, only run 29's left. iPhone 1.0.8 went out with the same push. For the
+dashboard's «أقل إصدار» use 29 to make every phone take this build.
+Owner on the PC add-on 26/12/2026: "I DONT WANT A WEBSITE POPUP EVERYTIME I
 ENTER THE CR AND NATIONAL ADDRESS IT SHOULD FILL AUTOMATICALLY", "WE ALREADY AGREED TO ZATCA TERMS SO ITS OK IF WE JUST MAKE IT
 TICKED BY DEFULT", "WHY NOT CLICK ارسال AUTOMATICALLY? AND JUST PUTS THE INFO" (add-on 3.16.2, live and official), then for this
 app "Fix the phone app".
