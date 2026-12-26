@@ -124,7 +124,7 @@ class MainActivity : AppCompatActivity() {
         try { camPerm.launch(Manifest.permission.CAMERA) } catch (e: Exception) { afterCam = null; f(false) }
     }
     private var scanner: Scanner? = null
-    private var look: WebLook? = null
+    private val looks = HashMap<String, WebLook>()   // one lookup per kind (zatca, naddr) at a time
 
     private fun startPhoto(): Boolean {
         if (hasCam()) return launchPhoto()
@@ -207,8 +207,8 @@ class MainActivity : AppCompatActivity() {
         main.removeCallbacksAndMessages(null)
         scanner?.close(false)
         scanner = null
-        look?.close()
-        look = null
+        looks.values.toList().forEach { it.close() }
+        looks.clear()
         dropPrintView()
         webs.forEach { it.destroy() }
         webs.clear()
@@ -640,16 +640,25 @@ class MainActivity : AppCompatActivity() {
 
         /** Build 24: a new customer's name from ZATCA's VAT check (kind "zatca", q = VAT number) or the national address from
          *  the National Address map (kind "naddr", q = short address), in WebLook over the app. What the person accepted goes
-         *  back through window.__zodLook(object); null = closed without it (or it could not open). */
+         *  back through window.__zodLook(object, kind); null = closed without it (or it could not open). */
         @JavascriptInterface
-        fun lookOpen(kind: String, q: String) {
+        fun lookOpen(kind: String, q: String) { look(kind, q, false) }
+
+        /** Build 25: the same with no screen (WebLook quiet: behind the app, fills and presses by itself); the answer or
+         *  { none: true, why } comes back through window.__zodLook(object, kind) */
+        @JavascriptInterface
+        fun lookQuiet(kind: String, q: String) { look(kind, q, true) }
+
+        private fun look(kind: String, q: String, quiet: Boolean) {
             runOnUiThread {
                 if (!isAppPage(w)) return@runOnUiThread
-                fun back(json: String) { if (webs.contains(w)) w.evaluateJavascript("window.__zodLook&&window.__zodLook(${if (json.isEmpty()) "null" else json})", null) }
-                look?.close()
-                val lk = WebLook(this@MainActivity, kind, q) { json -> look = null; back(json) }
-                look = lk
-                if (!lk.start()) { look = null; back("") }
+                fun back(json: String) { if (webs.contains(w)) w.evaluateJavascript("window.__zodLook&&window.__zodLook(${if (json.isEmpty()) "null" else json},${JSONObject.quote(kind)})", null) }
+                looks.remove(kind)?.drop()
+                val me = arrayOfNulls<WebLook>(1)
+                val lk = WebLook(this@MainActivity, kind, q, quiet) { json -> if (looks[kind] === me[0]) looks.remove(kind); back(json) }
+                me[0] = lk
+                looks[kind] = lk
+                if (!lk.start()) { looks.remove(kind); back("") }
             }
         }
 

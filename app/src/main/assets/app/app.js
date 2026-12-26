@@ -1447,19 +1447,50 @@
      Owner 26/12/2026: "use the tax payer look up to fill up the name using the vat number and the free short address method",
      then "cant we use the free national address map instead?". Both are free public pages (no key). The page opens over the
      app (Android: WebLook.kt; iPhone: a new tab, read by the user script), look.js reads it and the person presses «استخدم».
-     ZATCA's page has a terms box and a Google check: the person ticks it and presses ZATCA's «إرسال» themselves. */
+     Build 25 (owner on the PC add-on 26/12/2026: "I DONT WANT A WEBSITE POPUP EVERYTIME I ENTER THE CR AND NATIONAL ADDRESS IT
+     SHOULD FILL AUTOMATICALLY", ZATCA's terms ticked by default, «إرسال» pressed by itself; then "Fix the phone app"): a whole VAT
+     number, a 10-digit CR (VAT box empty) or a short address starts the lookup by itself with no screen (lookQuiet: Android
+     WebLook quiet behind the app; iPhone: the map in a hidden frame, ZATCA only from the button because Safari opens a tab only
+     on a tap). A lookup that started by itself fills only empty boxes and offers «ضعه» for a different value; the buttons
+     replace. ZATCA's robot check switched on = no pressing by itself: the person opens ZATCA's page from the link. */
   var LOOK_URL = {
     zatca: function () { return 'https://zatca.gov.sa/ar/eServices/Pages/TaxpayerLookup.aspx'; },
     naddr: function (q) { return 'https://maps.address.gov.sa/?search=' + q + '&component=' + q + '&lang=ar'; }
   };
-  var lookCb = null;
-  window.__zodLook = function (r) { var cb = lookCb; lookCb = null; if (cb) cb(r && typeof r === 'object' ? r : null); };
+  var lookCbs = {};
+  window.__zodLook = function (r, kind) {
+    r = r && typeof r === 'object' ? r : null;
+    kind = (r && r.kind) || kind;
+    var ks = kind ? [kind] : Object.keys(lookCbs);   // (older answers carried no kind)
+    ks.forEach(function (k) { var cb = lookCbs[k]; delete lookCbs[k]; if (cb) cb(r); });
+  };
   window.addEventListener('message', function (e) {   // iPhone: the tab with the public page answers
     if (!/^https:\/\/(zatca\.gov\.sa|maps\.address\.gov\.sa)$/.test(e.origin) || !e.data || typeof e.data !== 'object' || !e.data.zodLook) return;
     window.__zodLook(e.data.zodLook);
   });
+  var lookFr = {};
+  function lookQuiet(kind, q, cb) {
+    var mine = function (r) { if (lookCbs[kind] === mine) delete lookCbs[kind]; if (lookFr[kind]) { lookFr[kind].remove(); delete lookFr[kind]; } clearTimeout(mine.t); cb(r && r.kind === kind && r.q === q ? r : { kind: kind, q: q, none: true, why: 'closed' }); };
+    if (APP && APP.lookQuiet && !IOS) { lookCbs[kind] = mine; APP.lookQuiet(kind, q); return true; }
+    if (IOS && kind === 'naddr') {   // the map allows frames; the user script reads it inside the frame and answers with postMessage
+      lookCbs[kind] = mine;
+      if (lookFr[kind]) lookFr[kind].remove();
+      var fr = el('iframe');
+      fr.name = 'zodlook:' + q;
+      fr.setAttribute('aria-hidden', 'true');
+      fr.tabIndex = -1;
+      fr.style.cssText = 'position:fixed;left:0;top:0;width:390px;height:700px;opacity:0;pointer-events:none;z-index:-1;border:0';
+      fr.src = LOOK_URL.naddr(q);
+      document.body.appendChild(fr);
+      lookFr[kind] = fr;
+      mine.t = setTimeout(function () { if (lookCbs[kind] === mine) mine({ kind: kind, q: q, none: true, why: 'slow' }); }, 25000);
+      return true;
+    }
+    return false;   // iPhone ZATCA (a tab needs a tap) or an Android app older than build 25
+  }
+  function lookQuietOk(kind) { return !!((APP && APP.lookQuiet && !IOS) || (IOS && kind === 'naddr')); }
   function lookOpen(kind, q, cb) {
-    lookCb = function (r) { cb(r && r.kind === kind && r.q === q ? r : null); };
+    lookCbs[kind] = function (r) { cb(r && r.kind === kind && r.q === q ? r : null); };
     if (APP && APP.lookOpen && !IOS) { APP.lookOpen(kind, q); return; }
     /* iPhone (the user script sends the reading back), or an Android app older than build 24 (the page only) */
     if (!window.open(LOOK_URL[kind](q) + '#zodlook=' + q, '_blank')) toast(L('اسمح بفتح النوافذ ثم حاول مرة أخرى', 'Allow pop-ups, then try again'), 4000);
@@ -1489,6 +1520,60 @@
         mkIn('vat', L('الرقم الضريبي (15 رقماً)', 'VAT number (15 digits)'), true), mkIn('cr', L('السجل التجاري', 'CR number'), true), zBtn);
       /* owner 26/12/2026: "cr search gets us the vat number and the name isnt that better?" → ZATCA's search by the unified CR number
          (الرقم الموحد للسجل التجاري, 10 digits) when no VAT number is typed; by the VAT number when it is (the name only) */
+      var zMsg = el('div', 'muted small look-zs'), lastZ = '', zTimer = 0;
+      p.appendChild(zMsg);
+      var zWant = function () {   // the number ZATCA can be asked about now: a whole VAT number, else a 10-digit CR while the VAT box is empty
+        var v = latin(f.vat.value).replace(/[^\d]/g, ''), cr = latin(f.cr.value).replace(/[^\d]/g, '');
+        if (/^3\d{13}3$/.test(v)) return v;
+        if (!v && /^\d{10}$/.test(cr)) return cr;
+        return '';
+      };
+      var say = function (box, text, link, fn) {
+        box.textContent = text || '';
+        if (link) { var a = el('a', 'look-do', link); a.href = 'javascript:void 0'; a.style.cssText = 'margin-inline-start:8px;font-weight:700'; a.addEventListener('click', function (e) { e.preventDefault(); fn(); }); box.appendChild(a); }
+      };
+      var zManual = function (q) {   // ZATCA's page in front of the person (Android over the app, iPhone a tab that fills itself and closes)
+        lookOpen('zatca', q, function (r) { if (r && r.name) zPut(r, true, q); else if (r && r.why === 'none') zWhy(r, q); });
+      };
+      var zWhy = function (r, q) {
+        if (r.why === 'none') return say(zMsg, L('هيئة الزكاة: «لم يتم استرجاع البيانات» للرقم ', 'ZATCA: no data for ') + q + (q.length === 10 && q.charAt(0) !== '7' ? L('. بحث الهيئة بالرقم الموحد للسجل (يبدأ بـ 7).', '. ZATCA searches by the unified CR number (starts with 7).') : L('. تأكد من الرقم.', '. Check the number.')));
+        if (r.why === 'robot') return say(zMsg, L('صفحة الهيئة تطلب التحقق الآن، فلا يُضغط «إرسال» تلقائياً.', 'ZATCA\'s page asks for a check now, so «إرسال» is not pressed by itself.'), L('افتح صفحة الهيئة', 'Open ZATCA\'s page'), function () { zManual(q); });
+        if (r.why === 'tap') return say(zMsg, '', '🔎 ' + L('اضغط هنا لجلب الاسم من هيئة الزكاة', 'Tap here for the name from ZATCA'), function () { zManual(q); });
+        say(zMsg, L('لم يصل رد هيئة الزكاة.', 'No answer from ZATCA.'), L('حاول مرة أخرى', 'Try again'), function () { zGo(q, true); });
+      };
+      /* r from ZATCA; hand = the button (replace, say what was there), else fill only empty boxes and offer the rest */
+      var zPut = function (r, hand, q) {
+        var nm = cleanTxt(r.name, 150), vat = String(r.vat || '').replace(/[^\d]/g, ''), said = [], offer = [];
+        var oldN = f.name.value.trim(), oldV = latin(f.vat.value).replace(/[^\d]/g, '');
+        if (nm && nm !== oldN) { if (hand || !oldN) { f.name.value = nm; said.push(L('الاسم', 'name') + (oldN ? L(' (كان: ', ' (was: ') + oldN + ')' : '')); } else offer.push(['name', nm]); }
+        if (/^3\d{13}3$/.test(vat) && vat !== oldV) { if (hand || !oldV) { f.vat.value = vat; showAddr(); said.push(L('الرقم الضريبي ', 'VAT number ') + vat + (oldV ? L(' (كان: ', ' (was: ') + oldV + ')' : '')); } else offer.push(['vat', vat]); }
+        lastZ = zWant() || lastZ;
+        if (offer.length) {
+          return say(zMsg, (said.length ? '✓ ' + said.join(L(' و', ' and ')) + ' — ' : '') + L('لدى الهيئة: ', 'ZATCA has: ') + offer.map(function (o) { return o[1]; }).join(' — '), L('ضعه', 'Use it'), function () {
+            offer.forEach(function (o) { f[o[0]].value = o[1]; });
+            showAddr();
+            say(zMsg, '✓ ' + L('وُضع من هيئة الزكاة', 'Put from ZATCA'));
+          });
+        }
+        say(zMsg, said.length ? '✓ ' + L('وُضع من هيئة الزكاة: ', 'Put from ZATCA: ') + said.join(L(' و', ' and ')) : '✓ ' + L('مطابق لهيئة الزكاة', 'Matches ZATCA'));
+      };
+      var zGo = function (q, hand) {
+        lastZ = q;
+        say(zMsg, L('جارٍ جلب الاسم', 'Getting the name') + (q.length === 10 ? L(' والرقم الضريبي', ' and VAT number') : '') + L(' من هيئة الزكاة لـ ', ' from ZATCA for ') + q + '…');
+        var ok = lookQuiet('zatca', q, function (r) {
+          if (zWant() && zWant() !== q) return;   // the number changed meanwhile
+          if (r.name) zPut(r, hand, q); else zWhy(r, q);
+        });
+        if (!ok) { if (hand) { say(zMsg, ''); zManual(q); } else zWhy({ why: 'tap' }, q); }
+      };
+      var zType = function () {
+        clearTimeout(zTimer);
+        var q = zWant();
+        if (!q) { lastZ = ''; return; }
+        if (q === lastZ) return;
+        zTimer = setTimeout(function () { if (zWant() === q && q !== lastZ) zGo(q, false); }, 700);
+      };
+      f.vat.addEventListener('input', zType); f.cr.addEventListener('input', zType);
       zBtn.addEventListener('click', function () {
         var v = latin(f.vat.value).replace(/[^\d]/g, ''), cr = latin(f.cr.value).replace(/[^\d]/g, ''), q = '';
         if (/^3\d{13}3$/.test(v)) q = v;
@@ -1496,22 +1581,8 @@
         else if (v) { toast(L('الرقم الضريبي 15 رقماً يبدأ وينتهي بـ 3', 'The VAT number is 15 digits starting and ending with 3'), 3500); f.vat.focus(); return; }
         else { toast(L('اكتب السجل التجاري (الرقم الموحد، 10 أرقام) أو الرقم الضريبي أولاً', 'Type the CR (unified number, 10 digits) or the VAT number first'), 3500); f.cr.focus(); return; }
         if (q === cr && cr.charAt(0) !== '7') toast(L('بحث الهيئة بالرقم الموحد للسجل (يبدأ بـ 7). إذا لم تجده: اكتب الرقم الموحد.', 'ZATCA searches by the unified CR number (starts with 7). If not found, type that number.'), 5000);
-        lookOpen('zatca', q, function (r) {
-          if (!r) return;
-          var nm = cleanTxt(r.name, 150), vat = String(r.vat || '').replace(/[^\d]/g, ''), said = [];
-          if (nm) {
-            var old = f.name.value.trim();
-            f.name.value = nm;
-            said.push(old && old !== nm ? L('وُضع الاسم المسجل لدى الهيئة بدل: ', 'Put the name registered with ZATCA instead of: ') + old : L('وُضع الاسم المسجل لدى الهيئة', 'Put the name registered with ZATCA'));
-          }
-          if (/^3\d{13}3$/.test(vat) && vat !== latin(f.vat.value).replace(/[^\d]/g, '')) {
-            var oldV = latin(f.vat.value).replace(/[^\d]/g, '');
-            f.vat.value = vat;
-            showAddr();
-            said.push(oldV ? L('والرقم الضريبي ', 'and the VAT number ') + vat + L(' بدل ', ' instead of ') + oldV : L('والرقم الضريبي ', 'and the VAT number ') + vat);
-          }
-          if (said.length) toast(said.join(' '), 5000);
-        });
+        if (IOS) { say(zMsg, ''); return zManual(q); }   // a tap: the tab fills itself, presses «إرسال» and closes
+        zGo(q, true);
       });
       var addr = el('div');
       var sa = el('input');
@@ -1519,21 +1590,52 @@
       var saBtn = el('button', 'btn ghost', '📍 ' + L('املأ العنوان من خريطة العنوان الوطني', 'Fill from the National Address map'));
       saBtn.type = 'button';
       saBtn.className += ' look-n';
+      var nMsg = el('div', 'muted small look-ns'), lastN = '', nTimer = 0;
+      var A_KEYS = [['city'], ['district'], ['street'], ['building', 1], ['addNo', 1], ['postal', 1]];
+      var nVal = function (a, k) { var v = a[k[0]]; return k[1] ? String(v || '').replace(/[^\d]/g, '') : cleanTxt(v, 60); };
+      var nManual = function (v) { lookOpen('naddr', v, function (r) { if (r && r.addr) nPut(r, true); }); };
+      /* hand = the button: every part replaced; else only empty boxes, and «ضعه» for parts that differ */
+      var nPut = function (r, hand) {
+        var a = r.addr, put = 0, diff = [];
+        A_KEYS.forEach(function (k) {
+          var v = nVal(a, k), box = f[k[0]], old = k[1] ? latin(box.value).replace(/[^\d]/g, '') : box.value.trim();
+          if (!v || v === old) return;
+          if (hand || !old) { box.value = v; put++; } else diff.push(k);
+        });
+        if (diff.length) {
+          return say(nMsg, (put ? '✓ ' + L('وُضع ما كان فارغاً. ', 'Empty boxes filled. ') : '') + L('الخريطة تقول غير ذلك في: ', 'The map differs in: ') + diff.map(function (k) { return nVal(a, k); }).join('، '), L('ضعه', 'Use it'), function () {
+            diff.forEach(function (k) { f[k[0]].value = nVal(a, k); });
+            say(nMsg, '✓ ' + L('وُضع العنوان من خريطة العنوان الوطني. راجعه قبل الحفظ.', 'Address put from the National Address map. Check it before saving.'));
+          });
+        }
+        say(nMsg, put ? '✓ ' + L('وُضع العنوان من خريطة العنوان الوطني. راجعه قبل الحفظ.', 'Address put from the National Address map. Check it before saving.') : '✓ ' + L('مطابق لخريطة العنوان الوطني', 'Matches the National Address map'));
+      };
+      var nGo = function (v, hand) {
+        lastN = v;
+        say(nMsg, L('جارٍ جلب العنوان ', 'Getting the address ') + v + L(' من خريطة العنوان الوطني…', ' from the National Address map…'));
+        var ok = lookQuiet('naddr', v, function (r) {
+          if (shortAddr(sa.value) !== v) return;   // changed meanwhile
+          if (r.addr) return nPut(r, hand);
+          if (r.why === 'none') return say(nMsg, L('الخريطة لم تجد العنوان المختصر ', 'The map did not find the short address ') + v + L('. تأكد منه مع العميل.', '. Check it with the customer.'));
+          say(nMsg, L('لم يصل رد الخريطة.', 'No answer from the map.'), L('افتح الخريطة', 'Open the map'), function () { nManual(v); });
+        });
+        if (!ok) { say(nMsg, ''); nManual(v); }
+      };
+      sa.addEventListener('input', function () {
+        clearTimeout(nTimer);
+        var v = shortAddr(sa.value);
+        if (!/^[A-Z]{4}\d{4}$/.test(v)) { lastN = ''; return; }
+        if (v === lastN || !lookQuietOk('naddr')) return;
+        nTimer = setTimeout(function () { if (shortAddr(sa.value) === v && v !== lastN) nGo(v, false); }, 500);
+      });
       saBtn.addEventListener('click', function () {
         var v = shortAddr(sa.value);
         if (!/^[A-Z]{4}\d{4}$/.test(v)) { toast(L('العنوان المختصر 4 حروف و4 أرقام، مثل JCZB2194', 'The short address is 4 letters and 4 digits, like JCZB2194'), 3500); sa.focus(); return; }
         sa.value = v;
-        lookOpen('naddr', v, function (r) {
-          var a = r && r.addr;
-          if (!a) return;
-          var put = function (k, val, digits) { val = digits ? String(val || '').replace(/[^\d]/g, '') : cleanTxt(val, 60); if (val) f[k].value = val; };
-          put('city', a.city); put('district', a.district); put('street', a.street);
-          put('building', a.building, 1); put('addNo', a.addNo, 1); put('postal', a.postal, 1);
-          toast(L('وُضع العنوان من خريطة العنوان الوطني. راجعه قبل الحفظ.', 'Address put from the National Address map. Check it before saving.'), 4000);
-        });
+        nGo(v, true);
       });
       add(addr, el('h2', null, L('العنوان الوطني (مطلوب للفاتورة الضريبية)', 'National address (needed for a tax invoice)')),
-        field(L('العنوان المختصر (4 حروف و4 أرقام)', 'Short address (4 letters, 4 digits)'), sa), saBtn,
+        field(L('العنوان المختصر (4 حروف و4 أرقام)', 'Short address (4 letters, 4 digits)'), sa), saBtn, nMsg,
         mkIn('city', L('المدينة', 'City')), mkIn('district', L('الحي', 'District')), mkIn('street', L('الشارع', 'Street')),
         add(el('div', 'row2'), mkIn('building', L('رقم المبنى', 'Building no.'), true), mkIn('addNo', L('الرقم الإضافي', 'Additional no.'), true)),
         mkIn('postal', L('الرمز البريدي (5 أرقام)', 'Postal code (5 digits)'), true));

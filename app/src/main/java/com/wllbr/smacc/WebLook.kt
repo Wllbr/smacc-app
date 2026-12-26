@@ -26,16 +26,22 @@ import org.json.JSONObject
  * Owner 26/12/2026: "use the tax payer look up to fill up the name using the vat number and the free short address
  * method", then "cant we use the free national address map instead?".
  *  - kind "zatca": ZATCA's VAT registration check. assets/app/look.js picks «الرقم الضريبي» and types the number; the person
- *    ticks ZATCA's terms box and presses its «إرســال» (its Google check runs untouched); the answer is read and offered.
+ *    presses its «إرســال» (terms box ticked for them from build 25); the answer is read and offered.
  *  - kind "naddr": the National Address map with the short address in its own search link (no key, no sign-in); the
  *    address card is read.
  * Only those two sites open here (other links are ignored). deliver(json): the reading the person accepted with «استخدم»,
  * or "" = closed without one.
+ * Build 25, quiet = true (owner on the PC add-on 26/12/2026: "I DONT WANT A WEBSITE POPUP EVERYTIME I ENTER THE CR AND NATIONAL
+ * ADDRESS IT SHOULD FILL AUTOMATICALLY", ZATCA's terms ticked by default and «إرسال» pressed by itself; then "Fix the phone app"):
+ * no screen. The WebView sits behind the app (like the print page), takes no focus or touches, look.js quiet() ticks the terms
+ * and presses «إرسال» once (press() says yes once) unless ZATCA's robot check is on, and the answer comes back by itself:
+ * a reading, or { none: true, why: none | robot | fail | slow }. 45 s at most.
  */
 class WebLook(
     private val act: AppCompatActivity,
     private val kind: String,
     private val q: String,
+    private val quiet: Boolean,
     private val deliver: (String) -> Unit
 ) {
     companion object {
@@ -54,6 +60,8 @@ class WebLook(
     private var web: WebView? = null
     private var back: OnBackPressedCallback? = null
     private var sent = false
+    @Volatile private var pressed = false
+    private val slow = Runnable { close(JSONObject().put("kind", kind).put("q", q).put("none", true).put("why", "slow").toString()) }
     var open = false; private set
     private val js: String by lazy { try { act.assets.open("app/look.js").bufferedReader(Charsets.UTF_8).use { it.readText() } } catch (e: Exception) { "" } }
 
@@ -64,6 +72,7 @@ class WebLook(
     fun start(): Boolean {
         if (open || !Q_RX.matches(q) || (kind != "zatca" && kind != "naddr") || js.isEmpty()) return false
         open = true
+        if (quiet) return startQuiet()
         val host = act.findViewById<ViewGroup>(android.R.id.content)
         val fr = FrameLayout(act)
         fr.setBackgroundColor(Color.WHITE)
@@ -120,7 +129,7 @@ class WebLook(
                 if (!open || !allowed(Uri.parse(url ?: "").host)) return
                 val lang = if (ar) "ar" else "en"
                 view.evaluateJavascript(js + "\n;window.ZodLookPage&&window.ZodLookPage.run(${JSONObject.quote(kind)},${JSONObject.quote(q)}," +
-                    "function(r){ZodLookApp.done(JSON.stringify(r))},function(){ZodLookApp.close()},${JSONObject.quote(lang)});", null)
+                    "function(r){ZodLookApp.done(JSON.stringify(r))},function(){ZodLookApp.close()},${JSONObject.quote(lang)},true);", null)   // terms ticked (build 25)
             }
         }
         w.webChromeClient = WebChromeClient()
@@ -136,10 +145,54 @@ class WebLook(
         return true
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun startQuiet(): Boolean {
+        val host = act.findViewById<ViewGroup>(android.R.id.content)
+        val fr = FrameLayout(act)
+        fr.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        fr.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        val w = WebView(act)
+        w.isFocusable = false
+        w.isFocusableInTouchMode = false
+        w.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+            setGeolocationEnabled(false)
+        }
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+        w.addJavascriptInterface(Hook(), "ZodLookApp")
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (!request.isForMainFrame) return false
+                val u = request.url
+                return !(u.scheme == "https" && allowed(u.host))
+            }
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (!open || !allowed(Uri.parse(url ?: "").host)) return
+                view.evaluateJavascript(js + "\n;window.ZodLookPage&&window.ZodLookPage.quiet(${JSONObject.quote(kind)},${JSONObject.quote(q)}," +
+                    "function(r){ZodLookApp.done(JSON.stringify(r))},function(){return ZodLookApp.press()});", null)
+            }
+        }
+        w.webChromeClient = WebChromeClient()
+        fr.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        host.addView(fr, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))   // behind the app
+        root = fr
+        web = w
+        fr.postDelayed(slow, 45_000)
+        w.loadUrl(startUrl())
+        return true
+    }
+
+    /** closes it without telling the app (a newer lookup of the same kind took its place) */
+    fun drop() { sent = true; close() }
+
     /** closes the window; tells the app ("" = nothing chosen) unless a reading was already sent */
     fun close(json: String = "") {
         if (!open) return
         open = false
+        root?.removeCallbacks(slow)
         back?.remove()
         back = null
         web?.let { w ->
@@ -162,5 +215,9 @@ class WebLook(
         }
         @JavascriptInterface
         fun close() { act.runOnUiThread { this@WebLook.close() } }
+        /** quiet: may look.js press ZATCA's «إرسال»? yes once per lookup */
+        @JavascriptInterface
+        @Synchronized
+        fun press(): Boolean { if (!quiet || pressed) return false; pressed = true; return true }
     }
 }

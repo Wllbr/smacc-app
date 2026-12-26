@@ -515,6 +515,38 @@ were linked with no check (21 already on another item, 8 scanned for two items, 
   only on the phone, so a hub sync that lands first clears it (flaky: 30/31 on 26/12); `b24/e2e24.js` sets it through the hub: 15/15.
   **Not on a real phone yet.**
 
+## Build 25 / iPhone 1.0.8 (2026-12-26): new customer filled by itself, no page shown
+**Built, NOT released** (waits for the owner's yes). Owner on the PC add-on 26/12/2026: "I DONT WANT A WEBSITE POPUP EVERYTIME I
+ENTER THE CR AND NATIONAL ADDRESS IT SHOULD FILL AUTOMATICALLY", "WE ALREADY AGREED TO ZATCA TERMS SO ITS OK IF WE JUST MAKE IT
+TICKED BY DEFULT", "WHY NOT CLICK ارسال AUTOMATICALLY? AND JUST PUTS THE INFO" (add-on 3.16.2, live and official), then for this
+app "Fix the phone app".
+- **look.js** = the add-on's 3.16.2 reader (ZATCA's answer table `GridView1`, «لم يتم استرجاع البيانات» in `lblMsg`, `zatcaFill(q, tick)`,
+  `zatcaPress`, `zatcaRobot`) plus `quiet(kind, q, post, press)`: no bar; ticks the terms box and presses «إرسال» once per lookup
+  (`press()` asks the app; the answer is a new page load and quiet runs again there), never while ZATCA's Google robot check is on
+  (read live 26/12/2026: `isRecaptchaEnabled = 'false'`, token box empty). Answer `{kind, q, name, vat, said}` / `{kind, q, addr, text}`
+  or `{kind, q, none: true, why: none | robot | fail | slow}`. The visible page (`run(..., tick = true)`) now ticks the box too;
+  the person still presses «إرسال» there. The add-on keeps its own copy (zod-smacc-3.16.1/look.js, no `quiet`).
+- **Android**: `ZodAndroid.lookQuiet(kind, q)` → `WebLook(quiet = true)`: a WebView added behind the app (index 0 of
+  android.R.id.content, like the print page), no focus, no touches, 45 s at most (`why: slow`). One lookup per kind at a time
+  (`looks` map; a newer one of the same kind `drop()`s the old one without an answer). `__zodLook(obj | null, kind)`.
+- **Screen** (`newCustSheet`): a whole VAT number (3…3), or a 10-digit CR while the VAT box is empty, starts ZATCA by itself
+  (0.7 s after typing stops); a short address (4 letters + 4 digits) starts the map (0.5 s). Started by itself = fills only empty
+  boxes, a different value is offered with «ضعه»; the 🔎 / 📍 buttons replace and say «(كان: …)». Messages under each button
+  (`.look-zs`, `.look-ns`), not toasts. Not found / robot check on («افتح صفحة الهيئة» = the old page in front) / no answer
+  («حاول مرة أخرى», «افتح الخريطة»).
+- **iPhone** (user script 1.0.8): the map is read in a hidden frame of the app (`iframe name="zodlook:<Q>"`; SMACC's page sends no
+  frame rules, the map allows frames); ZATCA cannot be framed and Safari opens a tab only on a tap, so a typed VAT number shows
+  «اضغط هنا لجلب الاسم من هيئة الزكاة»; the tap opens ZATCA in a tab that ticks, presses «إرسال» once (sessionStorage `zodlook|p`),
+  sends the name back and closes itself; if it cannot (robot check) the tab shows the page with the bar for the person.
+  Relies on Userscripts running the script inside frames (its default, no `@noframes`): **untested on a real iPhone**.
+- Tested 26/12 (session scratchpad `b25/look25.js` 31: https stand-ins of ZATCA's form/answer and the map on their real host
+  names; quiet by VAT / CR / unknown / robot on / no second press / map / map not found; visible page ticked not pressed; the app
+  screen: start by itself, same number not again, fill empty, offer «ضعه», button replaces, CR → name + VAT, robot link, closed,
+  map fill + offer, both at once; iPhone: no tab by itself, map in the hidden frame, tap → tab fills, one post, closes. The test
+  browser's extension did not reach frames or popups, so the built user script was run there through CDP.) Build 24 tests on
+  the new files: look24 29/33 (the 4 = toasts now messages, and the iPhone map tab answering by itself), ui24 30/31 (the known
+  flaky minimum-version check), e2e24 15/15. **Not on a phone; the real ZATCA was only read by the PC add-on (3.16.2).**
+
 ## iPhone version (free, in Safari; first built 2026-12-10, version 1.0.0)
 The owner asked for iPhones without Apple's $99 a year. `iphone/` holds the same screens as one user script for
 Safari's free "Userscripts" add-on. **Never run on a real iPhone or the real SMACC yet**: tested in Chromium at

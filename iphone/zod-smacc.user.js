@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZOD SMACC
 // @namespace    https://github.com/Wllbr/smacc-app
-// @version      1.0.7
+// @version      1.0.8
 // @description  ZOD SMACC app for iPhone: open https://sa5.smacc.com/zod-app/
 // @match        https://*.smacc.com/*
 // @match        https://zatca.gov.sa/*
@@ -17,20 +17,27 @@
 (function () {
 /* build 24: ZATCA's VAT check and the National Address map, opened by the app in a new tab (look.js) */
 if (/(^|\.)zatca\.gov\.sa$|^maps\.address\.gov\.sa$/.test(location.hostname)) {
-/* ZOD SMACC - fill a new customer from two free public pages (build 24).
+/* ZOD SMACC - fill a new customer from two free public pages (build 24; by itself from build 25).
    Owner 26/12/2026: "use the tax payer look up to fill up the name using the vat number and the free short address method",
-   then "cant we use the free national address map instead?".
-   This file runs INSIDE the page the app opened for the person (never on SMACC's pages):
-   - ZATCA's VAT registration check https://zatca.gov.sa/ar/eServices/Pages/TaxpayerLookup.aspx: it picks «الرقم الضريبي»
-     and types the number; the person ticks ZATCA's «أقر بأني اطلعت على الشروط والأحكام» and presses its «إرســال» (ZATCA's own
-     Google check runs there, untouched); the answer page is read and the name offered.
+   then "cant we use the free national address map instead?", then on the PC add-on "I DONT WANT A WEBSITE POPUP EVERYTIME I
+   ENTER THE CR AND NATIONAL ADDRESS IT SHOULD FILL AUTOMATICALLY", "WE ALREADY AGREED TO ZATCA TERMS SO ITS OK IF WE JUST MAKE
+   IT TICKED BY DEFULT" and "WHY NOT CLICK ارسال AUTOMATICALLY? AND JUST PUTS THE INFO" (add-on 3.16.2), then "Fix the phone app".
+   This file runs INSIDE the public page (never on SMACC's pages):
+   - ZATCA's VAT registration check https://zatca.gov.sa/ar/eServices/Pages/TaxpayerLookup.aspx: it picks «الرقم الضريبي» (or
+     «الرقم الموحد للسجل التجاري» for a 10-digit CR), types the number, ticks ZATCA's terms box and presses «إرسال» ONCE per
+     lookup, but only while ZATCA's Google robot check is switched off (zatcaRobot; read live 26/12/2026: off). The answer is the
+     table GridView1 (نوع البحث | الرقم | نتيجة البحث | الاسم | مسجل بضريبة القيمة المضافة | الرقم الضريبي); an unknown number
+     gives «لم يتم استرجاع البيانات…» in lblMsg.
    - The National Address map https://maps.address.gov.sa/?search=<short address>&component=<short address>&lang=ar: it shows
      the address card by itself (no key, no sign-in); its parts are read (read on the live map 26/12/2026: short address,
      «2194 سوق غراب», «8376», «حي العزيزية», «جدة», «منطقة مكة المكرمة», «23334»).
-   A bar at the bottom shows what was read: «استخدم» hands it to the app, which fills the boxes (the person can still change
-   them). If the name is not found by itself the person selects it on the page and presses «استخدم النص المحدد».
-   Android: injected by WebLook.kt, answers through ZodLookApp.done(json) / ZodLookApp.close().
-   iPhone: part of the user script (tab opened by the app), answers with window.opener.postMessage({ zodLook: … }). */
+   quiet(): no bar, nobody looks at the page; the answer (or why there is none: none / robot / fail / slow) goes straight back.
+   run(): the page shown to the person with a bar at the bottom («استخدم»), the fallback when quiet() could not do it.
+   Android: injected by WebLook.kt (a WebView kept behind the app for quiet(), over it for run()), answers through
+   ZodLookApp.done(json) / ZodLookApp.close(); ZodLookApp.press() says yes once per lookup.
+   iPhone: part of the user script: the map in a hidden frame of the app (window.name «zodlook:<Q>») or a tab the app opened
+   (#zodlook=<Q>), answering with postMessage({ zodLook: … }) to the app; the tab closes itself.
+   The PC add-on has its own copy of this file (zod-smacc-3.16.1/look.js) and its own quiet reader (lookx.js). */
 window.ZodLookPage = window.ZodLookPage || (function () {
   'use strict';
   function clean(s) { return String(s == null ? '' : s).replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\s+/g, ' ').trim(); }
@@ -81,7 +88,11 @@ window.ZodLookPage = window.ZodLookPage || (function () {
   }
 
   /* ---------- ZATCA's answer ----------
-     The answer page was not seen yet (its Google check is for a person): read generously. Rows of the answer as
+     Seen on the live page 26/12/2026 (owner's own VAT and CR numbers): a table «GridView1» with a header row
+     نوع البحث | الرقــــم | نتيجة البحث («تم التحقق بنجاح») | الاسم | مسجل بضريبة القيمة المضافة («نعـــــم») | الرقم الضريبي,
+     one row per number (an old 10-digit CR works too); an unknown number gives no table and «lblMsg» =
+     «لم يتم استرجاع البيانات. يرجى مراجعة البيانات المدخلة». «LblSearchResult» only says «نتائج البحث».
+     Other layouts are still read generously below. Rows of the answer as
      [label, value] (tables with a header row, two-cell rows, "label: value" text); the name is the value of a label with
      «اسم» / «الاسم» / "Name". */
   function zatcaRows(root) {
@@ -127,6 +138,23 @@ window.ZodLookPage = window.ZodLookPage || (function () {
     var m = VAT_RX.exec(String(txt).replace(/(\d)\s+(?=\d)/g, '$1'));
     return m ? m[0] : '';
   }
+  function cellsOf(tr) { return Array.prototype.map.call(tr.querySelectorAll('th, td'), function (c) { return clean(c.textContent); }); }
+  function zatcaGrid(q) {   // the live answer table → { name, vat, res, reg, rows } or null
+    var t = document.querySelector('table[id$="_GridView1"]');
+    if (!t) return null;
+    var trs = t.querySelectorAll('tr');
+    if (trs.length < 2) return null;
+    var head = cellsOf(trs[0]), pick = null, first = null;
+    for (var i = 1; i < trs.length; i++) {
+      var c = cellsOf(trs[i]), o = {};
+      head.forEach(function (h, k) { o[h.replace(/\u0640/g, '')] = c[k] || ''; });   // ـ (tatweel) out of «الرقــــم»
+      if (!first) first = o;
+      if (String(o['الرقم'] || '').replace(/\D/g, '') === q) { pick = o; break; }
+    }
+    var o2 = pick || first, rows = head.map(function (h) { h = h.replace(/\u0640/g, ''); return [h, o2[h] || '']; });
+    var v = String(o2['الرقم الضريبي'] || '').replace(/\D/g, '');
+    return { name: o2['الاسم'] || '', vat: isVat(v) ? v : '', res: o2['نتيجة البحث'] || '', reg: String(o2['مسجل بضريبة القيمة المضافة'] || '').replace(/\u0640/g, ''), rows: rows, same: !!pick };
+  }
   function zatcaParts() {
     return { num: document.querySelector('input[id$="_txtNumber"]'), sel: document.querySelector('select[id$="_ddlType"]'), lbl: document.querySelector('[id$="_LblSearchResult"]') };
   }
@@ -138,6 +166,10 @@ window.ZodLookPage = window.ZodLookPage || (function () {
   }
   /* q = a VAT number (15 digits, 3…3) or the unified CR number (الرقم الموحد للسجل التجاري, 10 digits) */
   function zatcaRead(q) {   // → { name, vat, rows, said, none } or null while there is no answer
+    var g = zatcaGrid(q);
+    if (g) return { name: g.name, vat: g.vat || (isVat(q) ? q : ''), rows: g.rows, said: (g.res + (g.reg ? ' — مسجل بضريبة القيمة المضافة: ' + g.reg : '')).slice(0, 200), none: !g.name, same: g.same };
+    var mg = document.querySelector('[id$="_lblMsg"]'), mt = clean(mg && mg.textContent);
+    if (mt && /لم يتم استرجاع|لا توجد|غير مسجل|not found|no data/i.test(mt)) return { name: '', vat: '', rows: [], said: mt.slice(0, 200), none: true };
     var P = zatcaParts(), said = clean(P.lbl && P.lbl.textContent), root = zatcaRoot(P), txt = leaves(root).join(' ');
     var flat = txt.replace(/(\d)\s+(?=\d)/g, '$1');
     var hasQ = flat.indexOf(q) >= 0 || VAT_RX.test(flat);   // the box's own value is not page text: these numbers show only in an answer
@@ -146,7 +178,23 @@ window.ZodLookPage = window.ZodLookPage || (function () {
     var name = zatcaName(rows), vat = isVat(q) ? q : zatcaVat(rows, txt);
     return { name: name, vat: vat, rows: rows.slice(0, 12), said: said.slice(0, 200), none: !name && /لا توجد|غير مسجل|لا يوجد|not found|no result|not registered/i.test(said + ' ' + txt) };
   }
-  function zatcaFill(q) {
+  /* ZATCA has Google's invisible robot check on the page but switched off (read live 26/12/2026: isRecaptchaEnabled = 'false',
+     nothing runs it on «إرسال», the token box stays empty). If it is ever switched on, the add-on stops pressing «إرسال» by itself. */
+  function zatcaRobot() {
+    var tk = document.querySelector('input[id$="_hdnRecaptchaResponse"]');
+    if (tk && tk.value) return true;
+    return Array.prototype.some.call(document.scripts, function (s) {
+      var t = s.src ? '' : s.textContent;
+      return /isRecaptchaEnabled\s*=\s*['"]true['"]/.test(t) || /hdnRecaptchaResponse|google-recaptca-btn/.test(t);
+    });
+  }
+  function zatcaPress() {   // ZATCA's «إرسال» (owner 26/12/2026: "WHY NOT CLICK ارسال AUTOMATICALLY? AND JUST PUTS THE INFO")
+    var b = document.querySelector('[id$="_btnSubmit"]');
+    if (!b || b.disabled || zatcaRobot()) return false;
+    b.click();
+    return true;
+  }
+  function zatcaFill(q, tick) {
     var P = zatcaParts();
     if (!P.num || !P.sel) return false;
     var type = isVat(q) ? '3' : '2';   // 3 = الرقم الضريبي, 2 = الرقم الموحد للسجل التجاري (ZATCA's own list, read 26/12/2026)
@@ -157,6 +205,7 @@ window.ZodLookPage = window.ZodLookPage || (function () {
       P.num.dispatchEvent(new Event('change', { bubbles: true }));
     }
     var ag = document.querySelector('input[id$="_checkBoxAgreement"]');
+    if (tick && ag && !ag.checked) ag.click();   // owner 26/12/2026: "WE ALREADY AGREED TO ZATCA TERMS SO ITS OK IF WE JUST MAKE IT TICKED BY DEFULT" (ZATCA's own click handler then turns «إرسال» on)
     if (!zatcaRead(q)) try { (ag || P.num).scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ }   // after «إرسال» the answer stays in view
     return true;
   }
@@ -203,7 +252,7 @@ window.ZodLookPage = window.ZodLookPage || (function () {
 
   /* kind 'zatca' (q = VAT number or unified CR number) or 'naddr' (q = short address); post(result) gives it to the app, end() closes */
   var runs = 0;
-  function run(kind, q, post, end, lang) {
+  function run(kind, q, post, end, lang, tick) {
     var ar = lang !== 'en', found = null, tries = 0, done = false, me = ++runs;   // a page shown again starts a new run; the old one stops
     q = clean(q);
     var finish = function (r) { if (done) return; done = true; post(r); };
@@ -213,8 +262,8 @@ window.ZodLookPage = window.ZodLookPage || (function () {
       else if (found) finish({ kind: kind, q: q, addr: found.addr, text: found.text });
     }, function () { if (!done) { done = true; end(); } });
     if (kind === 'zatca') {
-      var filled = zatcaFill(q);
-      b.__say(filled ? (ar ? 'ضع علامة على «أقر بأني اطلعت على الشروط والأحكام» ثم اضغط «إرسال». الاسم يظهر هنا.' : 'Tick ZATCA\'s terms box, then press its Send button. The name shows here.')
+      var filled = zatcaFill(q, tick);
+      b.__say(filled ? (ar ? (tick ? 'اضغط «إرسال». الاسم يظهر هنا.' : 'ضع علامة على «أقر بأني اطلعت على الشروط والأحكام» ثم اضغط «إرسال». الاسم يظهر هنا.') : 'Tick ZATCA\'s terms box, then press its Send button. The name shows here.')
         : (ar ? 'اكتب الرقم في صفحة الهيئة ثم اضغط «إرسال».' : 'Type the number on ZATCA\'s page and press Send.'));
       b.__can(true);
     } else {
@@ -251,26 +300,82 @@ window.ZodLookPage = window.ZodLookPage || (function () {
     setTimeout(tick, 600);
   }
 
-  /* iPhone: this tab was opened by the app (window.open); the short address / VAT number came in the address (#zodlook=…)
-     and is kept for this tab (ZATCA's إرسال reloads the page without it) */
+  /* kind 'zatca' / 'naddr' with nobody looking. post(r) once: r = { kind, q, name, vat, said } / { kind, q, addr, text } or
+     { kind, q, none: true, why: 'none' | 'robot' | 'fail' | 'slow', said }. press() asks the app whether «إرسال» may be pressed
+     (yes once per lookup: the answer page is a new page load and this runs again on it). */
+  var qruns = 0;
+  function quiet(kind, q, post, press) {
+    var tries = 0, done = false, pressed = false, late = false, me = ++qruns;
+    q = clean(q);
+    var give = function (r) { if (done) return; done = true; r.kind = kind; r.q = q; post(r); };
+    var tick = function () {
+      if (done || me !== qruns) return;
+      tries++;
+      if (kind === 'naddr') {
+        var a = mapRead(q);
+        if (a) return give({ addr: a.addr, text: a.text });
+        if (/لم يتم العثور على نتائج|no results? found/i.test(leaves(document.body).join(' '))) return give({ none: true, why: 'none' });
+        if (tries > 50) return give({ none: true, why: 'slow' });
+      } else {
+        var z = zatcaRead(q);
+        if (z && z.name) return give({ name: z.name, vat: z.vat || '', said: z.said || '' });
+        if (z && z.none) return give({ none: true, why: 'none', said: z.said || '' });
+        if (!pressed && document.querySelector('[id$="_txtNumber"]')) {
+          pressed = true;
+          if (zatcaRobot()) return give({ none: true, why: 'robot' });
+          if (!zatcaFill(q, true)) return give({ none: true, why: 'fail' });
+          if (press()) {
+            setTimeout(function () { if (!done && me === qruns && !zatcaPress()) give({ none: true, why: zatcaRobot() ? 'robot' : 'fail' }); }, 300);
+            tries = 0;   // the answer page comes next
+          } else late = true;   // pressed once already: this page should be the answer
+        }
+        if (late && tries > 8) return give({ none: true, why: 'fail' });
+        if (tries > 40) return give({ none: true, why: 'fail' });
+      }
+      setTimeout(tick, 500);
+    };
+    setTimeout(tick, 300);
+  }
+
+  /* iPhone. A hidden frame of the app (map only; window.name «zodlook:<Q>») or a tab the app opened (window.open; #zodlook=<Q>,
+     kept in sessionStorage because ZATCA's «إرسال» loads the page again without it). Both answer with postMessage and the tab
+     closes itself; if it cannot be done by itself the tab shows the page with the bar (run) so the person can finish. */
   function ios() {
     var host = location.hostname, kind = /zatca\.gov\.sa$/.test(host) ? 'zatca' : 'naddr', q = '';
-    var m = /[#&]zodlook=([A-Za-z0-9]{4,20})/.exec(location.hash);
-    try {
-      if (m) sessionStorage.setItem('zodlook|q', m[1]);
-      q = (m && m[1]) || sessionStorage.getItem('zodlook|q') || '';
-    } catch (e) { q = m ? m[1] : ''; }
+    var fr = window.parent !== window && /^zodlook:([A-Za-z0-9]{4,20})$/.exec(window.name || '');
+    if (fr) {
+      if (kind !== 'naddr') return;
+      var goF = function () { quiet(kind, fr[1], function (r) { try { window.parent.postMessage({ zodLook: r }, '*'); } catch (e) { /* the app is gone */ } }, function () { return false; }); };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', goF); else goF();
+      return;
+    }
+    var m = /[#&]zodlook=([A-Za-z0-9]{4,20})/.exec(location.hash), ss = function (k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* ignore */ } return null; };
+    if (m && m[1] !== ss('zodlook|q')) { ss('zodlook|q', m[1]); ss('zodlook|p', null); }
+    q = (m && m[1]) || ss('zodlook|q') || '';
     if (!q || !window.opener) return;
+    var send = function (r) { try { window.opener.postMessage({ zodLook: r }, '*'); } catch (e) { /* the app tab is gone */ } };
     var post = function (r) {
-      try { window.opener.postMessage({ zodLook: r }, '*'); } catch (e) { /* the app tab is gone */ }
-      try { sessionStorage.removeItem('zodlook|q'); } catch (e) { /* ignore */ }
+      send(r);
+      ss('zodlook|q', null); ss('zodlook|p', null);
       setTimeout(function () { try { window.close(); } catch (e) { /* ignore */ } }, 150);
     };
-    var end = function () { try { sessionStorage.removeItem('zodlook|q'); } catch (e) { /* ignore */ } if (bar) bar.remove(); try { window.close(); } catch (e) { /* ignore */ } };
-    var go = function () { run(kind, q, post, end, 'ar'); };
+    var end = function () { ss('zodlook|q', null); ss('zodlook|p', null); if (bar) bar.remove(); try { window.close(); } catch (e) { /* ignore */ } };
+    var note = null;
+    var go = function () {
+      note = document.createElement('div');
+      note.id = 'zodlook-bar';
+      note.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#1565c0;color:#fff;padding:14px 16px calc(14px + env(safe-area-inset-bottom));font:16px/1.45 -apple-system,system-ui,sans-serif;text-align:center';
+      note.textContent = kind === 'zatca' ? 'ZOD SMACC: جارٍ جلب الاسم من هيئة الزكاة لـ ' + q + '…' : 'ZOD SMACC: جارٍ جلب العنوان ' + q + '…';
+      (document.body || document.documentElement).appendChild(note);
+      quiet(kind, q, function (r) {
+        if (!r.none || r.why === 'none') return post(r);
+        if (note) note.remove();
+        run(kind, q, post, end, 'ar', true);   // the person finishes here by hand; the app keeps waiting for that answer
+      }, function () { if (ss('zodlook|p')) return false; ss('zodlook|p', '1'); return true; });
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
   }
-  return { run: run, ios: ios, parseAddr: parseAddr, mapRead: mapRead, zatcaRows: zatcaRows, zatcaName: zatcaName, zatcaRead: zatcaRead };
+  return { run: run, quiet: quiet, ios: ios, parseAddr: parseAddr, mapRead: mapRead, zatcaRows: zatcaRows, zatcaName: zatcaName, zatcaRead: zatcaRead, zatcaFill: zatcaFill, zatcaPress: zatcaPress, zatcaRobot: zatcaRobot };
 })();
 
 window.ZodLookPage.ios();
@@ -934,7 +1039,7 @@ function zodShell(ZOD) {
 }
 
 zodShell({
-  version: "1.0.7",
+  version: "1.0.8",
   scan: ZodScan,
   head: "\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover\">\n<title>ZOD SMACC<\/title>\n<meta name=\"theme-color\" content=\"#1565c0\"><meta name=\"format-detection\" content=\"telephone=no\">",
   body: "\n<div id=\"app\">\n  <header id=\"bar\"><button id=\"menu\" aria-label=\"menu\"><\/button><button id=\"back\" aria-label=\"back\"><\/button><h1 id=\"title\"><\/h1><button id=\"act\"><\/button><\/header>\n  <main id=\"view\"><\/main>\n  <nav id=\"tabs\"><\/nav>\n<\/div>\n<div id=\"drawer-bg\"><\/div>\n<aside id=\"drawer\"><\/aside>\n<div id=\"sheet-bg\"><\/div>\n<section id=\"sheet\"><div id=\"sheet-grip\"><\/div><div id=\"sheet-body\"><\/div><\/section>\n<div id=\"toast\"><\/div>\n",
@@ -3894,19 +3999,50 @@ window.ZodForm = (function () {
      Owner 26/12/2026: "use the tax payer look up to fill up the name using the vat number and the free short address method",
      then "cant we use the free national address map instead?". Both are free public pages (no key). The page opens over the
      app (Android: WebLook.kt; iPhone: a new tab, read by the user script), look.js reads it and the person presses «استخدم».
-     ZATCA's page has a terms box and a Google check: the person ticks it and presses ZATCA's «إرسال» themselves. */
+     Build 25 (owner on the PC add-on 26/12/2026: "I DONT WANT A WEBSITE POPUP EVERYTIME I ENTER THE CR AND NATIONAL ADDRESS IT
+     SHOULD FILL AUTOMATICALLY", ZATCA's terms ticked by default, «إرسال» pressed by itself; then "Fix the phone app"): a whole VAT
+     number, a 10-digit CR (VAT box empty) or a short address starts the lookup by itself with no screen (lookQuiet: Android
+     WebLook quiet behind the app; iPhone: the map in a hidden frame, ZATCA only from the button because Safari opens a tab only
+     on a tap). A lookup that started by itself fills only empty boxes and offers «ضعه» for a different value; the buttons
+     replace. ZATCA's robot check switched on = no pressing by itself: the person opens ZATCA's page from the link. */
   var LOOK_URL = {
     zatca: function () { return 'https://zatca.gov.sa/ar/eServices/Pages/TaxpayerLookup.aspx'; },
     naddr: function (q) { return 'https://maps.address.gov.sa/?search=' + q + '&component=' + q + '&lang=ar'; }
   };
-  var lookCb = null;
-  window.__zodLook = function (r) { var cb = lookCb; lookCb = null; if (cb) cb(r && typeof r === 'object' ? r : null); };
+  var lookCbs = {};
+  window.__zodLook = function (r, kind) {
+    r = r && typeof r === 'object' ? r : null;
+    kind = (r && r.kind) || kind;
+    var ks = kind ? [kind] : Object.keys(lookCbs);   // (older answers carried no kind)
+    ks.forEach(function (k) { var cb = lookCbs[k]; delete lookCbs[k]; if (cb) cb(r); });
+  };
   window.addEventListener('message', function (e) {   // iPhone: the tab with the public page answers
     if (!/^https:\/\/(zatca\.gov\.sa|maps\.address\.gov\.sa)$/.test(e.origin) || !e.data || typeof e.data !== 'object' || !e.data.zodLook) return;
     window.__zodLook(e.data.zodLook);
   });
+  var lookFr = {};
+  function lookQuiet(kind, q, cb) {
+    var mine = function (r) { if (lookCbs[kind] === mine) delete lookCbs[kind]; if (lookFr[kind]) { lookFr[kind].remove(); delete lookFr[kind]; } clearTimeout(mine.t); cb(r && r.kind === kind && r.q === q ? r : { kind: kind, q: q, none: true, why: 'closed' }); };
+    if (APP && APP.lookQuiet && !IOS) { lookCbs[kind] = mine; APP.lookQuiet(kind, q); return true; }
+    if (IOS && kind === 'naddr') {   // the map allows frames; the user script reads it inside the frame and answers with postMessage
+      lookCbs[kind] = mine;
+      if (lookFr[kind]) lookFr[kind].remove();
+      var fr = el('iframe');
+      fr.name = 'zodlook:' + q;
+      fr.setAttribute('aria-hidden', 'true');
+      fr.tabIndex = -1;
+      fr.style.cssText = 'position:fixed;left:0;top:0;width:390px;height:700px;opacity:0;pointer-events:none;z-index:-1;border:0';
+      fr.src = LOOK_URL.naddr(q);
+      document.body.appendChild(fr);
+      lookFr[kind] = fr;
+      mine.t = setTimeout(function () { if (lookCbs[kind] === mine) mine({ kind: kind, q: q, none: true, why: 'slow' }); }, 25000);
+      return true;
+    }
+    return false;   // iPhone ZATCA (a tab needs a tap) or an Android app older than build 25
+  }
+  function lookQuietOk(kind) { return !!((APP && APP.lookQuiet && !IOS) || (IOS && kind === 'naddr')); }
   function lookOpen(kind, q, cb) {
-    lookCb = function (r) { cb(r && r.kind === kind && r.q === q ? r : null); };
+    lookCbs[kind] = function (r) { cb(r && r.kind === kind && r.q === q ? r : null); };
     if (APP && APP.lookOpen && !IOS) { APP.lookOpen(kind, q); return; }
     /* iPhone (the user script sends the reading back), or an Android app older than build 24 (the page only) */
     if (!window.open(LOOK_URL[kind](q) + '#zodlook=' + q, '_blank')) toast(L('اسمح بفتح النوافذ ثم حاول مرة أخرى', 'Allow pop-ups, then try again'), 4000);
@@ -3936,6 +4072,60 @@ window.ZodForm = (function () {
         mkIn('vat', L('الرقم الضريبي (15 رقماً)', 'VAT number (15 digits)'), true), mkIn('cr', L('السجل التجاري', 'CR number'), true), zBtn);
       /* owner 26/12/2026: "cr search gets us the vat number and the name isnt that better?" → ZATCA's search by the unified CR number
          (الرقم الموحد للسجل التجاري, 10 digits) when no VAT number is typed; by the VAT number when it is (the name only) */
+      var zMsg = el('div', 'muted small look-zs'), lastZ = '', zTimer = 0;
+      p.appendChild(zMsg);
+      var zWant = function () {   // the number ZATCA can be asked about now: a whole VAT number, else a 10-digit CR while the VAT box is empty
+        var v = latin(f.vat.value).replace(/[^\d]/g, ''), cr = latin(f.cr.value).replace(/[^\d]/g, '');
+        if (/^3\d{13}3$/.test(v)) return v;
+        if (!v && /^\d{10}$/.test(cr)) return cr;
+        return '';
+      };
+      var say = function (box, text, link, fn) {
+        box.textContent = text || '';
+        if (link) { var a = el('a', 'look-do', link); a.href = 'javascript:void 0'; a.style.cssText = 'margin-inline-start:8px;font-weight:700'; a.addEventListener('click', function (e) { e.preventDefault(); fn(); }); box.appendChild(a); }
+      };
+      var zManual = function (q) {   // ZATCA's page in front of the person (Android over the app, iPhone a tab that fills itself and closes)
+        lookOpen('zatca', q, function (r) { if (r && r.name) zPut(r, true, q); else if (r && r.why === 'none') zWhy(r, q); });
+      };
+      var zWhy = function (r, q) {
+        if (r.why === 'none') return say(zMsg, L('هيئة الزكاة: «لم يتم استرجاع البيانات» للرقم ', 'ZATCA: no data for ') + q + (q.length === 10 && q.charAt(0) !== '7' ? L('. بحث الهيئة بالرقم الموحد للسجل (يبدأ بـ 7).', '. ZATCA searches by the unified CR number (starts with 7).') : L('. تأكد من الرقم.', '. Check the number.')));
+        if (r.why === 'robot') return say(zMsg, L('صفحة الهيئة تطلب التحقق الآن، فلا يُضغط «إرسال» تلقائياً.', 'ZATCA\'s page asks for a check now, so «إرسال» is not pressed by itself.'), L('افتح صفحة الهيئة', 'Open ZATCA\'s page'), function () { zManual(q); });
+        if (r.why === 'tap') return say(zMsg, '', '🔎 ' + L('اضغط هنا لجلب الاسم من هيئة الزكاة', 'Tap here for the name from ZATCA'), function () { zManual(q); });
+        say(zMsg, L('لم يصل رد هيئة الزكاة.', 'No answer from ZATCA.'), L('حاول مرة أخرى', 'Try again'), function () { zGo(q, true); });
+      };
+      /* r from ZATCA; hand = the button (replace, say what was there), else fill only empty boxes and offer the rest */
+      var zPut = function (r, hand, q) {
+        var nm = cleanTxt(r.name, 150), vat = String(r.vat || '').replace(/[^\d]/g, ''), said = [], offer = [];
+        var oldN = f.name.value.trim(), oldV = latin(f.vat.value).replace(/[^\d]/g, '');
+        if (nm && nm !== oldN) { if (hand || !oldN) { f.name.value = nm; said.push(L('الاسم', 'name') + (oldN ? L(' (كان: ', ' (was: ') + oldN + ')' : '')); } else offer.push(['name', nm]); }
+        if (/^3\d{13}3$/.test(vat) && vat !== oldV) { if (hand || !oldV) { f.vat.value = vat; showAddr(); said.push(L('الرقم الضريبي ', 'VAT number ') + vat + (oldV ? L(' (كان: ', ' (was: ') + oldV + ')' : '')); } else offer.push(['vat', vat]); }
+        lastZ = zWant() || lastZ;
+        if (offer.length) {
+          return say(zMsg, (said.length ? '✓ ' + said.join(L(' و', ' and ')) + ' — ' : '') + L('لدى الهيئة: ', 'ZATCA has: ') + offer.map(function (o) { return o[1]; }).join(' — '), L('ضعه', 'Use it'), function () {
+            offer.forEach(function (o) { f[o[0]].value = o[1]; });
+            showAddr();
+            say(zMsg, '✓ ' + L('وُضع من هيئة الزكاة', 'Put from ZATCA'));
+          });
+        }
+        say(zMsg, said.length ? '✓ ' + L('وُضع من هيئة الزكاة: ', 'Put from ZATCA: ') + said.join(L(' و', ' and ')) : '✓ ' + L('مطابق لهيئة الزكاة', 'Matches ZATCA'));
+      };
+      var zGo = function (q, hand) {
+        lastZ = q;
+        say(zMsg, L('جارٍ جلب الاسم', 'Getting the name') + (q.length === 10 ? L(' والرقم الضريبي', ' and VAT number') : '') + L(' من هيئة الزكاة لـ ', ' from ZATCA for ') + q + '…');
+        var ok = lookQuiet('zatca', q, function (r) {
+          if (zWant() && zWant() !== q) return;   // the number changed meanwhile
+          if (r.name) zPut(r, hand, q); else zWhy(r, q);
+        });
+        if (!ok) { if (hand) { say(zMsg, ''); zManual(q); } else zWhy({ why: 'tap' }, q); }
+      };
+      var zType = function () {
+        clearTimeout(zTimer);
+        var q = zWant();
+        if (!q) { lastZ = ''; return; }
+        if (q === lastZ) return;
+        zTimer = setTimeout(function () { if (zWant() === q && q !== lastZ) zGo(q, false); }, 700);
+      };
+      f.vat.addEventListener('input', zType); f.cr.addEventListener('input', zType);
       zBtn.addEventListener('click', function () {
         var v = latin(f.vat.value).replace(/[^\d]/g, ''), cr = latin(f.cr.value).replace(/[^\d]/g, ''), q = '';
         if (/^3\d{13}3$/.test(v)) q = v;
@@ -3943,22 +4133,8 @@ window.ZodForm = (function () {
         else if (v) { toast(L('الرقم الضريبي 15 رقماً يبدأ وينتهي بـ 3', 'The VAT number is 15 digits starting and ending with 3'), 3500); f.vat.focus(); return; }
         else { toast(L('اكتب السجل التجاري (الرقم الموحد، 10 أرقام) أو الرقم الضريبي أولاً', 'Type the CR (unified number, 10 digits) or the VAT number first'), 3500); f.cr.focus(); return; }
         if (q === cr && cr.charAt(0) !== '7') toast(L('بحث الهيئة بالرقم الموحد للسجل (يبدأ بـ 7). إذا لم تجده: اكتب الرقم الموحد.', 'ZATCA searches by the unified CR number (starts with 7). If not found, type that number.'), 5000);
-        lookOpen('zatca', q, function (r) {
-          if (!r) return;
-          var nm = cleanTxt(r.name, 150), vat = String(r.vat || '').replace(/[^\d]/g, ''), said = [];
-          if (nm) {
-            var old = f.name.value.trim();
-            f.name.value = nm;
-            said.push(old && old !== nm ? L('وُضع الاسم المسجل لدى الهيئة بدل: ', 'Put the name registered with ZATCA instead of: ') + old : L('وُضع الاسم المسجل لدى الهيئة', 'Put the name registered with ZATCA'));
-          }
-          if (/^3\d{13}3$/.test(vat) && vat !== latin(f.vat.value).replace(/[^\d]/g, '')) {
-            var oldV = latin(f.vat.value).replace(/[^\d]/g, '');
-            f.vat.value = vat;
-            showAddr();
-            said.push(oldV ? L('والرقم الضريبي ', 'and the VAT number ') + vat + L(' بدل ', ' instead of ') + oldV : L('والرقم الضريبي ', 'and the VAT number ') + vat);
-          }
-          if (said.length) toast(said.join(' '), 5000);
-        });
+        if (IOS) { say(zMsg, ''); return zManual(q); }   // a tap: the tab fills itself, presses «إرسال» and closes
+        zGo(q, true);
       });
       var addr = el('div');
       var sa = el('input');
@@ -3966,21 +4142,52 @@ window.ZodForm = (function () {
       var saBtn = el('button', 'btn ghost', '📍 ' + L('املأ العنوان من خريطة العنوان الوطني', 'Fill from the National Address map'));
       saBtn.type = 'button';
       saBtn.className += ' look-n';
+      var nMsg = el('div', 'muted small look-ns'), lastN = '', nTimer = 0;
+      var A_KEYS = [['city'], ['district'], ['street'], ['building', 1], ['addNo', 1], ['postal', 1]];
+      var nVal = function (a, k) { var v = a[k[0]]; return k[1] ? String(v || '').replace(/[^\d]/g, '') : cleanTxt(v, 60); };
+      var nManual = function (v) { lookOpen('naddr', v, function (r) { if (r && r.addr) nPut(r, true); }); };
+      /* hand = the button: every part replaced; else only empty boxes, and «ضعه» for parts that differ */
+      var nPut = function (r, hand) {
+        var a = r.addr, put = 0, diff = [];
+        A_KEYS.forEach(function (k) {
+          var v = nVal(a, k), box = f[k[0]], old = k[1] ? latin(box.value).replace(/[^\d]/g, '') : box.value.trim();
+          if (!v || v === old) return;
+          if (hand || !old) { box.value = v; put++; } else diff.push(k);
+        });
+        if (diff.length) {
+          return say(nMsg, (put ? '✓ ' + L('وُضع ما كان فارغاً. ', 'Empty boxes filled. ') : '') + L('الخريطة تقول غير ذلك في: ', 'The map differs in: ') + diff.map(function (k) { return nVal(a, k); }).join('، '), L('ضعه', 'Use it'), function () {
+            diff.forEach(function (k) { f[k[0]].value = nVal(a, k); });
+            say(nMsg, '✓ ' + L('وُضع العنوان من خريطة العنوان الوطني. راجعه قبل الحفظ.', 'Address put from the National Address map. Check it before saving.'));
+          });
+        }
+        say(nMsg, put ? '✓ ' + L('وُضع العنوان من خريطة العنوان الوطني. راجعه قبل الحفظ.', 'Address put from the National Address map. Check it before saving.') : '✓ ' + L('مطابق لخريطة العنوان الوطني', 'Matches the National Address map'));
+      };
+      var nGo = function (v, hand) {
+        lastN = v;
+        say(nMsg, L('جارٍ جلب العنوان ', 'Getting the address ') + v + L(' من خريطة العنوان الوطني…', ' from the National Address map…'));
+        var ok = lookQuiet('naddr', v, function (r) {
+          if (shortAddr(sa.value) !== v) return;   // changed meanwhile
+          if (r.addr) return nPut(r, hand);
+          if (r.why === 'none') return say(nMsg, L('الخريطة لم تجد العنوان المختصر ', 'The map did not find the short address ') + v + L('. تأكد منه مع العميل.', '. Check it with the customer.'));
+          say(nMsg, L('لم يصل رد الخريطة.', 'No answer from the map.'), L('افتح الخريطة', 'Open the map'), function () { nManual(v); });
+        });
+        if (!ok) { say(nMsg, ''); nManual(v); }
+      };
+      sa.addEventListener('input', function () {
+        clearTimeout(nTimer);
+        var v = shortAddr(sa.value);
+        if (!/^[A-Z]{4}\d{4}$/.test(v)) { lastN = ''; return; }
+        if (v === lastN || !lookQuietOk('naddr')) return;
+        nTimer = setTimeout(function () { if (shortAddr(sa.value) === v && v !== lastN) nGo(v, false); }, 500);
+      });
       saBtn.addEventListener('click', function () {
         var v = shortAddr(sa.value);
         if (!/^[A-Z]{4}\d{4}$/.test(v)) { toast(L('العنوان المختصر 4 حروف و4 أرقام، مثل JCZB2194', 'The short address is 4 letters and 4 digits, like JCZB2194'), 3500); sa.focus(); return; }
         sa.value = v;
-        lookOpen('naddr', v, function (r) {
-          var a = r && r.addr;
-          if (!a) return;
-          var put = function (k, val, digits) { val = digits ? String(val || '').replace(/[^\d]/g, '') : cleanTxt(val, 60); if (val) f[k].value = val; };
-          put('city', a.city); put('district', a.district); put('street', a.street);
-          put('building', a.building, 1); put('addNo', a.addNo, 1); put('postal', a.postal, 1);
-          toast(L('وُضع العنوان من خريطة العنوان الوطني. راجعه قبل الحفظ.', 'Address put from the National Address map. Check it before saving.'), 4000);
-        });
+        nGo(v, true);
       });
       add(addr, el('h2', null, L('العنوان الوطني (مطلوب للفاتورة الضريبية)', 'National address (needed for a tax invoice)')),
-        field(L('العنوان المختصر (4 حروف و4 أرقام)', 'Short address (4 letters, 4 digits)'), sa), saBtn,
+        field(L('العنوان المختصر (4 حروف و4 أرقام)', 'Short address (4 letters, 4 digits)'), sa), saBtn, nMsg,
         mkIn('city', L('المدينة', 'City')), mkIn('district', L('الحي', 'District')), mkIn('street', L('الشارع', 'Street')),
         add(el('div', 'row2'), mkIn('building', L('رقم المبنى', 'Building no.'), true), mkIn('addNo', L('الرقم الإضافي', 'Additional no.'), true)),
         mkIn('postal', L('الرمز البريدي (5 أرقام)', 'Postal code (5 digits)'), true));
