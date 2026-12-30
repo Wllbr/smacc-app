@@ -538,6 +538,7 @@ app "Fix the phone app".
   boxes, a different value is offered with «ضعه»; the 🔎 / 📍 buttons replace and say «(كان: …)». Messages under each button
   (`.look-zs`, `.look-ns`), not toasts. Not found / robot check on («افتح صفحة الهيئة» = the old page in front) / no answer
   («حاول مرة أخرى», «افتح الخريطة»).
+- **Build 26 / iPhone 1.0.9 (30/12/2026)**: the National Address map changed its page: the card is now a `dt`/`dd` list (المنطقة، المدينة، الحي، الشارع، رقم المبنى، الرقم الفرعي، الرمز البريدي; read by `cardRead`, the old card still by `mapRead`), and an unknown address gives a note «العنوان المشارك لم يعد متاحًا» for about 3 s (`NONE`).
 - **iPhone** (user script 1.0.8): the map is read in a hidden frame of the app (`iframe name="zodlook:<Q>"`; SMACC's page sends no
   frame rules, the map allows frames); ZATCA cannot be framed and Safari opens a tab only on a tap, so a typed VAT number shows
   «اضغط هنا لجلب الاسم من هيئة الزكاة»; the tap opens ZATCA in a tab that ticks, presses «إرسال» once (sessionStorage `zodlook|p`),

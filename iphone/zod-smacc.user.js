@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZOD SMACC
 // @namespace    https://github.com/Wllbr/smacc-app
-// @version      1.0.8
+// @version      1.0.9
 // @description  ZOD SMACC app for iPhone: open https://sa5.smacc.com/zod-app/
 // @match        https://*.smacc.com/*
 // @match        https://zatca.gov.sa/*
@@ -71,7 +71,28 @@ window.ZodLookPage = window.ZodLookPage || (function () {
     });
     return a;
   }
+  /* build 26 (= add-on 3.26.3): the map's new card (read on the live map 30/12/2026): the short address, one line with everything, then a list
+     of label + value: المنطقة، المدينة، الحي، الشارع، رقم المبنى، الرقم الفرعي، الرمز البريدي */
+  var LABELS = [[/^(المنطقة|region|province)$/i, 'region'], [/^(المدينة|city)$/i, 'city'], [/^(الحي|district|neighbou?rhood)$/i, 'district'], [/^(الشارع|street( name)?)$/i, 'street'],
+    [/^(رقم المبنى|building( (no\.?|number))?)$/i, 'building'], [/^(الرقم (الفرعي|الإضافي)|(secondary|additional)( (no\.?|number))?)$/i, 'addNo'], [/^(الرمز البريدي|(postal|zip) code)$/i, 'postal']];
+  var NONE = /لم يتم العثور على نتائج|العنوان المشارك لم يعد متاح|no results? found|shared address is no longer available/i;   // the map's own words for an unknown address (30/12/2026: a note that shows for about 3 s)
+  function cardRead(Q) {
+    var a = { building: '', street: '', addNo: '', district: '', city: '', region: '', postal: '' }, first = null;
+    Array.prototype.forEach.call(document.querySelectorAll('dt'), function (dt) {
+      var dd = dt.nextElementSibling, k = clean(dt.textContent).replace(/\s*[:：]$/, '');
+      if (!dd || dd.tagName !== 'DD') return;
+      LABELS.forEach(function (x) { if (!a[x[1]] && x[0].test(k)) { a[x[1]] = clean(dd.textContent).replace(/^[-–—]$/, ''); first = first || dt; } });
+    });
+    if (!first || !/^\d{4}$/.test(a.building) || !/^\d{5}$/.test(a.postal)) return null;
+    for (var e = first; e && e !== document.documentElement; e = e.parentElement) {   // the card must be about this short address
+      var L = leaves(e);
+      if (L.some(function (s) { return s.toUpperCase() === Q; })) return { addr: a, text: [a.building + ' ' + a.street, a.addNo, a.district, a.city, a.region, a.postal].filter(function (s) { return s.trim(); }).join('، ') };
+    }
+    return null;
+  }
   function mapRead(q) {   // → { addr, text } or null while the card is not there
+    var card = cardRead(q.toUpperCase());
+    if (card) return card;
     var Q = q.toUpperCase(), els = document.querySelectorAll('div, li, article, section'), best = null;
     for (var i = 0; i < els.length; i++) {
       var e = els[i];
@@ -281,7 +302,7 @@ window.ZodLookPage = window.ZodLookPage || (function () {
           b.__big(r.text, ar ? 'استخدم العنوان' : 'Use the address');
           return;
         }
-        var none = /لم يتم العثور على نتائج|no results? found/i.test(leaves(document.body).join(' '));   // the map's own words (seen 26/12/2026)
+        var none = NONE.test(leaves(document.body).join(' '));   // the map's own words (seen 26/12/2026)
         if (none && !found && tries < 900) { b.__say(ar ? 'الخريطة لم تجد هذا العنوان المختصر (' + q + '). تأكد منه مع العميل.' : 'The map did not find this short address (' + q + '). Check it with the customer.'); b.__big(''); b.__can(true); }
         else if (tries === 25) { b.__say(ar ? 'لم يظهر العنوان. تأكد من العنوان المختصر (4 حروف و4 أرقام مثل JCZB2194).' : 'No address showed. Check the short address (4 letters and 4 digits, like JCZB2194).'); b.__can(true); }
       } else {
@@ -314,7 +335,7 @@ window.ZodLookPage = window.ZodLookPage || (function () {
       if (kind === 'naddr') {
         var a = mapRead(q);
         if (a) return give({ addr: a.addr, text: a.text });
-        if (/لم يتم العثور على نتائج|no results? found/i.test(leaves(document.body).join(' '))) return give({ none: true, why: 'none' });
+        if (NONE.test(leaves(document.body).join(' '))) return give({ none: true, why: 'none' });
         if (tries > 50) return give({ none: true, why: 'slow' });
       } else {
         var z = zatcaRead(q);
@@ -1039,7 +1060,7 @@ function zodShell(ZOD) {
 }
 
 zodShell({
-  version: "1.0.8",
+  version: "1.0.9",
   scan: ZodScan,
   head: "\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover\">\n<title>ZOD SMACC<\/title>\n<meta name=\"theme-color\" content=\"#1565c0\"><meta name=\"format-detection\" content=\"telephone=no\">",
   body: "\n<div id=\"app\">\n  <header id=\"bar\"><button id=\"menu\" aria-label=\"menu\"><\/button><button id=\"back\" aria-label=\"back\"><\/button><h1 id=\"title\"><\/h1><button id=\"act\"><\/button><\/header>\n  <main id=\"view\"><\/main>\n  <nav id=\"tabs\"><\/nav>\n<\/div>\n<div id=\"drawer-bg\"><\/div>\n<aside id=\"drawer\"><\/aside>\n<div id=\"sheet-bg\"><\/div>\n<section id=\"sheet\"><div id=\"sheet-grip\"><\/div><div id=\"sheet-body\"><\/div><\/section>\n<div id=\"toast\"><\/div>\n",
